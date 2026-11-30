@@ -62,7 +62,7 @@ def build_request(a):
         w, h = int(round(a.width / 64) * 64), int(round(a.height / 64) * 64)
     else:
         w, h = size_for(a.ratio, a.landscape, a.long)
-    loras = [] if a.no_lora else (a.lora or LORAS_DEFAULT)
+    loras = [] if a.no_lora else ((a.lora or []) if a.replace_lora else LORAS_DEFAULT + (a.lora or []))
     neg = a.negative if a.negative is not None else NEG_DEFAULT
     if a.negative_add:
         neg = neg.rstrip().rstrip(",") + ", " + a.negative_add.strip()
@@ -72,7 +72,7 @@ def build_request(a):
 
 def describe(body, loras_used):
     up = body["upscale"]
-    lines = ["Промпт: " + body["prompt"], "Негативний: " + " ".join(body["negative"].split()),
+    lines = ["LoRA: " + (", ".join(re.findall(r"<lora:[^>]+>", body["prompt"])) or "НЕМАЄ (вимкнено)"), "Промпт: " + body["prompt"], "Негативний: " + " ".join(body["negative"].split()),
              "Розмір: %dx%d" % (body["width"], body["height"]) + (" -> апскейл %s×" % fmt_w(up) if up > 1 else ""),
              "ADetailer: " + ("обличчя" if body["adFace"] else "вимкнено"), "Seed: " + ("випадковий" if body["seed"] < 0 else str(body["seed"]))]
     return "\n".join(lines)
@@ -115,7 +115,7 @@ def parser():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--prompt", required=True, help="теги/опис англійською")
     a.add_argument("--out", required=True, help="куди зберегти (.webp найточніше; .png/.jpg через Pillow)")
-    a.add_argument("--negative", default=None, help="замінити негативний промпт (типово як на сайті)")
+    a.add_argument("--negative", default=None, help="ПОВНІСТЮ замінити негативний промпт (небажано; краще --negative-add)")
     a.add_argument("--negative-add", default="", help="додати до типового негативного промпта")
     a.add_argument("--ratio", default="9:16", choices=RATIOS, help="пропорції (типово 9:16)")
     a.add_argument("--landscape", action="store_true", help="горизонтально (типово вертикально)")
@@ -125,7 +125,8 @@ def parser():
     a.add_argument("--upscale", type=float, default=1.65, help="апскейл 1–2× (1 = вимкнено; типово 1.65)")
     a.add_argument("--no-adetailer", action="store_true", help="вимкнути ADetailer для обличчя")
     a.add_argument("--ad-prompt", default="", help="позитивний промпт ADetailer"); a.add_argument("--ad-negative", default="", help="негативний промпт ADetailer")
-    a.add_argument("--lora", action="append", type=parse_lora, help="LoRA назва:сила (можна кілька; замінює типові три)")
+    a.add_argument("--lora", action="append", type=parse_lora, help="додаткова LoRA назва:сила (можна кілька; типові LoRA лишаються)")
+    a.add_argument("--replace-lora", action="store_true", help="--lora ЗАМІНЮЄ типові LoRA (за замовчуванням додаються до них)")
     a.add_argument("--no-lora", action="store_true", help="без LoRA")
     a.add_argument("--steps", type=int, default=0, help="2–12; 0 = як налаштовано на ПК")
     a.add_argument("--seed", type=int, default=-1); a.add_argument("--timeout", type=int, default=900)
@@ -136,6 +137,8 @@ def parser():
 def main():
     a = parser().parse_args()
     body = build_request(a)
+    if a.no_lora or a.negative is not None:
+        print("УВАГА: типові LoRA або негативний промпт змінено вручну. Це не те саме, що кнопка на сайті.", flush=True)
     print(describe(body, None), flush=True)
     if a.dry_run:
         print(json.dumps(body, ensure_ascii=False)); return
