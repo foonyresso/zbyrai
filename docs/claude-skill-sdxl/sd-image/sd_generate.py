@@ -240,7 +240,7 @@ def run_edit(a):
     body = edit_request(a, size)
     body["srcId"] = sid
     print(describe_edit(body, size), flush=True)
-    wait_and_save(call("submit", body)["id"], a)
+    wait_and_save(call("submit", body)["id"], a, body)
 
 
 def describe_edit(b, size):
@@ -261,14 +261,38 @@ def login_ping():
         print("ПК із Stable Diffusion зараз вимкнений. Попроси користувача увімкнути ПК і воркер."); sys.exit(2)
 
 
-def wait_and_save(job, a):
+def verify(info, body):
+    """Звіряє те, що Forge записав у метадані, з тим, що ми відправили (LoRA, негативний, ADetailer, апскейл). Лише попередження."""
+    t = (info or {}).get("infotext") or ""
+    if not t or body.get("kind") in ("inpaint", "facefix"):
+        return
+    sent = re.findall(r"<lora:([^:>]+)", body.get("prompt", ""))
+    got = re.search(r'Lora hashes: "([^"]*)"', t)
+    got_names = [x.split(":")[0].strip() for x in got.group(1).split(",")] if got else []
+    probs = []
+    miss = [n for n in sent if n not in got_names]
+    if miss:
+        probs.append("LoRA відправлено, але немає в метаданих Forge: " + ", ".join(miss))
+    if body.get("negative", "").strip() and "Negative prompt:" not in t:
+        probs.append("негативного промпта немає в метаданих Forge")
+    if body.get("adFace") and "ADetailer model" not in t:
+        probs.append("ADetailer увімкнено, але в метаданих його немає")
+    if body.get("upscale", 1) > 1 and "Hires upscale" not in t:
+        probs.append("апскейл відправлено, але Hires у метаданих немає")
+    print("Перевірка метаданих Forge: " + ("ок (LoRA: %s)" % (", ".join(got_names) or "немає") if not probs else "; ".join(probs)))
+
+
+def wait_and_save(job, a, body=None):
     end = time.time() + a.timeout
     while time.time() < end:
         time.sleep(4)
         st = call("status?id=" + job)
         if st["status"] == "done":
             path = save_image(call("image?id=" + job, raw=True), a.out, a.quality)
-            print("Готово: %s (seed %s, id %s)" % (path, (st.get("info") or {}).get("seed", "?"), job)); return
+            print("Готово: %s (seed %s, id %s)" % (path, (st.get("info") or {}).get("seed", "?"), job))
+            if body:
+                verify(st.get("info"), body)
+            return
         if st["status"] == "error":
             print("Помилка генерації:", st.get("error")); sys.exit(3)
     print("Таймаут очікування"); sys.exit(4)
@@ -317,25 +341,8 @@ def main():
     print(describe(body, None), flush=True)
     if a.dry_run:
         print(json.dumps(body, ensure_ascii=False)); return
-    if len(KEY) < 3:
-        sys.exit("Не задано SD_KEY (логін:пароль)")
-    global TOKEN
-    login, _, password = KEY.partition(":")
-    TOKEN = call("login", {"login": login, "password": password})["token"]
-    if not call("ping").get("online"):
-        print("ПК із Stable Diffusion зараз вимкнений. Попроси користувача увімкнути ПК і воркер."); sys.exit(2)
-    job = call("submit", body)["id"]
-    end = time.time() + a.timeout
-    while time.time() < end:
-        time.sleep(4)
-        st = call("status?id=" + job)
-        if st["status"] == "done":
-            path = save_image(call("image?id=" + job, raw=True), a.out, a.quality)
-            print("Готово: %s (seed %s)" % (path, (st.get("info") or {}).get("seed", "?"))); return
-        if st["status"] == "error":
-            print("Помилка генерації:", st.get("error")); sys.exit(3)
-    print("Таймаут очікування"); sys.exit(4)
-
+    login_ping()
+    wait_and_save(call("submit", body)["id"], a, body)
 
 if __name__ == "__main__":
     main()
