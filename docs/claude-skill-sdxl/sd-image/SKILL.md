@@ -36,10 +36,32 @@ python3 <папка-skill>/sd_generate.py --facefix <id|файл> --prompt "<т�
 - Без тексту на картинці. Один персонаж на кадр.
 
 ## Промпт
-Теги Danbooru англійською через кому, нижній регістр, пробіли замість `_`, без речень-похвал (beautiful, epic), без імен персонажів і художників. Порядок: персонаж (`1girl, solo`, волосся, очі, вираз), одяг з кольорами, поза й дія, кадр (`bust`, `cowboy shot`, `full body`), фон, світло. Приблизно 40–100 тегів, без повторів і суперечностей.
+Англійською, нижній регістр, теги Danbooru (пробіли замість `_`), без ваг і дужок, без слів-похвал (beautiful, epic), без імен персонажів і художників, без заперечень (`no bangs`; виняток `no humans`). **`<lora:…>` у промпті не пиши** (скрипт додає сам) і не додавай якісні теги (`masterpiece` тощо).
 
-Корисне:
-- **Поза:** завжди конкретна дія (сидить, нахилилась, тримає), не «стоїть рівно».
-- **Фон:** простий, багато загальних тегів (тип місця, поверхні, світло, настрій, колір), без дрібних предметів і без людей у фоні. Без людей: `scenery, no humans`.
-- **Негативи:** не-ельфам `--negative-add "pointy ears, elf, elf ears, long ears"` (LoRA тягнуть до ельфів); обкладинкам ще `text, letters, words, title, caption`; юним персонажам `sfw, safe` у промпті й `--negative-add "nsfw, explicit, nude, sexual, suggestive"`.
-- **Видиме лише:** спина без очей, портрет без ніг; не вигадуй одяг чи деталі проти тексту.
+**Рецепт: жива мова + теги.** Речення описують сцену цілком, а теги після них підкреслюють важливі деталі (риси, одяг, поза, зброя, світло) і не переказують усе дослівно.  спершу 3–5 коротких речень простими словами (хто, що робить і як розташоване тіло, де, яке світло), потім порожній рядок і блоки тегів, кожен одним рядком через кому, між блоками порожній рядок. Разом 40–70 тегів. Те, що в реченні, коротко повтори тегом, а найважливіше підсили 1–2 близькими тегами. Лише теги (100–150) тільки на прохання.
+1. Персонаж: `1girl, solo`, особливості (`elf, pointy ears`), волосся по частинах (довжина, чубок, колір), очі, вираз, шкіра, тіло (`slender, thin arms`, розмір грудей одним тегом, якщо видно).
+2. Носимі аксесуари.
+3. Одяг: кожна деталь окремим тегом з кольором, кроєм, матеріалом.
+4. Поза й дія (конкретно: сидить, нахилилась, тримає; куди повернута), погляд, ракурс, кадр (`upper body`, `cowboy shot`, `full body`).
+5. Фон: багато загальних тегів (тип місця, поверхні, простір), без дрібних предметів, без людей і істот.
+6. Світло й кольори: напрям і якість світла, 3–5 тегів колірної гами.
+
+Не так: «standing, looking at viewer» без дії (статична поза), мало тегів одним рядком, теги не видимого в кадрі (спина без очей, портрет без ніг), суперечності (`long hair` + `short hair`), повтори. Ключові риси (колір і довжина волосся, чубок, роги, крила) підсилюй 1–2 близькими тегами. Поза й одяг із тексту завдання, нічого проти нього.
+
+Приклад (ельфійка в лісі):
+```
+An adult elf woman with long silver hair and green eyes smiles gently. She wears a white and green dress and a leaf hair ornament. She sits on a mossy log and turns to look at the viewer. Warm sunlight comes through the trees.
+
+1girl, solo, elf, pointy ears, long silver hair, hair past hips, blunt bangs, hair over forehead, green eyes, gentle smile, medium breasts, slender, thin arms.
+
+leaf hair ornament, hair ornament.
+
+white dress, green dress, off-shoulder dress, sleeveless dress, long skirt, green sash.
+
+sitting, sitting on log, turning head, looking at viewer, hand on knee, three-quarter view, upper body.
+
+forest, trees, grass, nature, depth of field, blurry background.
+
+sunlight, dappled sunlight, soft light, warm light, green theme, white theme.
+```
+Негативні додатки: не-ельфам `--negative-add "pointy ears, elf, elf ears, long ears"` (LoRA тягнуть до ельфів); обкладинкам ще `text, letters, words, title, caption`; юним персонажам `sfw, safe` у промпті й `--negative-add "nsfw, explicit, nude, sexual, suggestive"`. Багаторядковий промпт передавай як є (`--prompt "$(cat prompt.txt)"`).
