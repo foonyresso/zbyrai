@@ -31,7 +31,7 @@
 | [plans/skill-forge-queue.md](plans/skill-forge-queue.md) | Черга задач Конструктора скілів |
 | [plans/README.md](plans/README.md) | Плани: принцип «полотно + іконки», перелік інструментів, злиття карти королівств у Атлас, рішення автора, пріоритети, питання про суперечності |
 | [skill-forge-format.md](skill-forge-format.md) | Конструктор скілів: формат `zbyrai.skill` (версія 1), види цеглинок, як додати цеглинку, зв'язок з деревом скілів, перенесення в Godot C# |
-| [claude-skill-sdxl/README.md](claude-skill-sdxl/README.md) | Skill «sd-image» для Claude Code: генерація картинок через SD користувача, правила промптів, встановлення |
+| [claude-skill-sdxl/sd-image/SKILL.md](claude-skill-sdxl/sd-image/SKILL.md), [claude-skill-sdxl/dev/README.md](claude-skill-sdxl/dev/README.md) | Skill «sd-image» (єдиний файл для генерації картинок через SD користувача; вхід на сайті `/llms.txt`) і службові матеріали `dev/` (архітектура SD, установка; для генерації не читати) |
 | [edits/00-index.md](edits/00-index.md), [edits/16-status.md](edits/16-status.md) | Стиснуті правки автора («новий 3.txt») по інструментах: що просив, суперечності, що зроблено |
 
 ## Карта верхнього рівня
