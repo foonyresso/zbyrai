@@ -2,6 +2,8 @@
 
 Що тут: готовий глобальний skill, щоб будь-який проєкт у Claude Code вмів генерувати картинки через SD користувача («Віддалений SD», `sd-remote/`) і знав, як писати промпти. Скрипт тут дублює `sd-remote/tools/sd_generate.py` (оновлюй обидва).
 
+Простий варіант для будь-якого проєкту: [CONNECT.md](CONNECT.md). Опис для проєкту, що розвиває SD: [FOR-SD-PROJECT.md](FOR-SD-PROJECT.md).
+
 ## Встановлення (один раз на машину)
 ```
 git clone https://github.com/foonyresso/zbyrai.git   # або git pull
