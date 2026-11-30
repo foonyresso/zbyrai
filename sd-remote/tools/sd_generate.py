@@ -11,7 +11,7 @@
 
 Вхід: змінна середовища SD_KEY=логін:пароль (акаунт, підтверджений в адмінці), або SD_LOGIN + SD_PASSWORD. Сайт: SD_SITE (типово https://zbyrai.pages.dev).
 Код виходу: 0 готово, 2 ПК вимкнений, 3 помилка входу/генерації, 4 таймаут."""
-import argparse, json, os, re, sys, time, urllib.request, urllib.error
+import argparse, base64, json, math, os, re, struct, sys, time, urllib.request, urllib.error, zlib
 
 SITE = os.environ.get("SD_SITE", "https://zbyrai.pages.dev").rstrip("/")
 KEY = os.environ.get("SD_KEY") or (os.environ.get("SD_LOGIN", "") + ":" + os.environ.get("SD_PASSWORD", ""))
@@ -115,6 +115,165 @@ def save_image(data, out, quality=95):
     return path
 
 
+
+# ---- Інпейнт / виправлення обличчя: картинка-джерело, маска, розмір
+def img_size(d):
+    """Розмір (w, h) PNG/WebP/JPEG без Pillow."""
+    if d[:8] == b"\x89PNG\r\n\x1a\n":
+        return struct.unpack(">II", d[16:24])
+    if d[:4] == b"RIFF" and d[8:12] == b"WEBP":
+        t = d[12:16]
+        if t == b"VP8 ":
+            return struct.unpack("<HH", d[26:30])[0] & 0x3FFF, struct.unpack("<HH", d[26:30])[1] & 0x3FFF
+        if t == b"VP8L":
+            b = d[21:25]
+            return 1 + (((b[1] & 0x3F) << 8) | b[0]), 1 + (((b[3] & 0xF) << 10) | (b[2] << 2) | ((b[1] & 0xC0) >> 6))
+        if t == b"VP8X":
+            return 1 + int.from_bytes(d[24:27], "little"), 1 + int.from_bytes(d[27:30], "little")
+    if d[:2] == b"\xff\xd8":
+        i = 2
+        while i + 9 < len(d):
+            if d[i] != 0xFF:
+                i += 1; continue
+            m = d[i + 1]
+            if m in (0xC0, 0xC1, 0xC2):
+                return struct.unpack(">HH", d[i + 5:i + 9])[::-1]
+            i += 2 + struct.unpack(">H", d[i + 2:i + 4])[0]
+    raise SystemExit("Не вдалося визначити розмір картинки (потрібен PNG/WebP/JPEG)")
+
+
+def make_mask(w, h, box=None, circle=None):
+    """Чорно-біла PNG-маска розміру w×h (біле = перемалювати), без Pillow. box=(x,y,w,h), circle=(cx,cy,r)."""
+    rows = []
+    for y in range(h):
+        row = bytearray(w)
+        if box and box[1] <= y < box[1] + box[3]:
+            row[max(0, box[0]):max(0, min(w, box[0] + box[2]))] = b"\xff" * max(0, min(w, box[0] + box[2]) - max(0, box[0]))
+        if circle:
+            dy = y - circle[1]
+            if abs(dy) <= circle[2]:
+                dx = int(math.sqrt(circle[2] ** 2 - dy ** 2))
+                a, b = max(0, circle[0] - dx), min(w, circle[0] + dx + 1)
+                if b > a:
+                    row[a:b] = b"\xff" * (b - a)
+        rows.append(b"\0" + bytes(row))
+    def chunk(t, c):
+        return struct.pack(">I", len(c)) + t + c + struct.pack(">I", zlib.crc32(t + c) & 0xFFFFFFFF)
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(b"".join(rows), 9)) + chunk(b"IEND", b"")
+    return base64.b64encode(png).decode()
+
+
+def fit_upload(data, limit=1400000):
+    """Завантаження на сервер до ~1 МБ: якщо більше, перекодуємо в WebP (якість 90+), потім зменшуємо розмір (потрібен Pillow)."""
+    if len(base64.b64encode(data)) <= limit:
+        return data
+    try:
+        import io
+        from PIL import Image
+        im = Image.open(io.BytesIO(data)).convert("RGB")
+        for _ in range(8):
+            for q in (95, 92, 90):
+                buf = io.BytesIO(); im.save(buf, "WEBP", quality=q)
+                if len(base64.b64encode(buf.getvalue())) <= limit:
+                    return buf.getvalue()
+            im = im.resize((int(im.width * 0.9), int(im.height * 0.9)))
+    except ImportError:
+        pass
+    sys.exit("Файл завеликий для завантаження (до ~1 МБ). Встанови Pillow або дай id готової картинки.")
+
+
+def source_of(src):
+    """src: id картинки на сервері або шлях до файлу (завантажується). Повертає (id, байти, (w, h))."""
+    if os.path.isfile(src):
+        data = fit_upload(open(src, "rb").read())
+        w, h = img_size(data)
+        sid = call("upload", {"image": base64.b64encode(data).decode(), "w": w, "h": h, "name": os.path.basename(src)[:80]})["id"]
+        return sid, data, (w, h)
+    data = call("image?id=" + src, raw=True)
+    return src, data, img_size(data)
+
+
+def parse_nums(txt, n):
+    try:
+        v = [int(float(x)) for x in txt.replace("x", ",").split(",")]
+    except ValueError:
+        v = []
+    if len(v) != n:
+        raise argparse.ArgumentTypeError("очікується %d числа через кому, напр. 120,80,200,200" % n)
+    return v
+
+
+def edit_request(a, size):
+    """Тіло submit для --inpaint / --facefix (чиста функція). size: розмір вихідної картинки (w, h) або None."""
+    loras = [] if (a.no_lora or "<lora:" in a.prompt) else ((a.lora or []) if a.replace_lora else LORAS_DEFAULT + (a.lora or []))
+    neg = a.negative if a.negative is not None else NEG_DEFAULT
+    if a.negative_add:
+        neg = neg.rstrip().rstrip(",") + ", " + a.negative_add.strip()
+    base = {"prompt": build_prompt(a.prompt, loras), "negative": neg, "steps": a.steps, "seed": a.seed}
+    if a.facefix:
+        return dict(base, kind="facefix", adPrompt=a.ad_prompt, adNeg=a.ad_negative)
+    side = max(512, min(1536, int(round(a.proc / 64) * 64)))
+    if a.mask:
+        mask = base64.b64encode(open(a.mask, "rb").read()).decode()
+    elif size:
+        mask = make_mask(size[0], size[1], a.box, a.circle)
+    else:
+        mask = "(буде створена за розміром картинки)"
+    return dict(base, kind="inpaint", mask=mask, denoise=a.denoise, width=side, height=side, padding=a.padding, blur=a.blur)
+
+
+def run_edit(a):
+    src = a.facefix or a.inpaint
+    if not a.facefix and not (a.mask or a.box or a.circle):
+        sys.exit("Для --inpaint потрібна область: --box x,y,w,h, --circle cx,cy,r або --mask файл.png")
+    size = None
+    if os.path.isfile(src):
+        size = img_size(open(src, "rb").read())
+    if a.dry_run:
+        body = edit_request(a, size)
+        print(json.dumps(dict(body, mask=str(body.get("mask", ""))[:40] + "…"), ensure_ascii=False)); return
+    login_ping()
+    if a.facefix and not os.path.isfile(src):
+        sid, size = src, None
+    else:
+        sid, _data, size = source_of(src)
+    body = edit_request(a, size)
+    body["srcId"] = sid
+    print(describe_edit(body, size), flush=True)
+    wait_and_save(call("submit", body)["id"], a)
+
+
+def describe_edit(b, size):
+    lines = ["Режим: " + b["kind"], "LoRA: " + (", ".join(re.findall(r"<lora:[^>]+>", b["prompt"])) or "НЕМАЄ"), "Промпт: " + b["prompt"],
+             "Негативний: " + " ".join(b["negative"].split())]
+    if b["kind"] == "inpaint":
+        lines.append("Картинка %dx%d, denoise %s, обробка %dx%d, padding %d" % (size[0], size[1], b["denoise"], b["width"], b["height"], b["padding"]))
+    return "\n".join(lines)
+
+
+def login_ping():
+    if len(KEY) < 3:
+        sys.exit("Не задано SD_KEY (логін:пароль)")
+    global TOKEN
+    login, _, password = KEY.partition(":")
+    TOKEN = call("login", {"login": login, "password": password})["token"]
+    if not call("ping").get("online"):
+        print("ПК із Stable Diffusion зараз вимкнений. Попроси користувача увімкнути ПК і воркер."); sys.exit(2)
+
+
+def wait_and_save(job, a):
+    end = time.time() + a.timeout
+    while time.time() < end:
+        time.sleep(4)
+        st = call("status?id=" + job)
+        if st["status"] == "done":
+            path = save_image(call("image?id=" + job, raw=True), a.out, a.quality)
+            print("Готово: %s (seed %s, id %s)" % (path, (st.get("info") or {}).get("seed", "?"), job)); return
+        if st["status"] == "error":
+            print("Помилка генерації:", st.get("error")); sys.exit(3)
+    print("Таймаут очікування"); sys.exit(4)
+
+
 def parser():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--prompt", required=True, help="теги/опис англійською")
@@ -135,12 +294,23 @@ def parser():
     a.add_argument("--steps", type=int, default=0, help="2–12; 0 = як налаштовано на ПК")
     a.add_argument("--seed", type=int, default=-1); a.add_argument("--timeout", type=int, default=900)
     a.add_argument("--quality", type=int, default=95, choices=range(90, 101), metavar="90-100", help="якість WebP при конвертації з PNG (типово 95; WebP із сервера зберігається як є, його якість задає воркер ≥90)")
+    a.add_argument("--inpaint", default="", metavar="ID|ФАЙЛ", help="перемалювати ділянку готової картинки (id з рядка «Готово» або файл); потрібна область і --prompt")
+    a.add_argument("--facefix", default="", metavar="ID|ФАЙЛ", help="лише перегенерувати обличчя (ADetailer) готової картинки")
+    a.add_argument("--box", type=lambda t: parse_nums(t, 4), help="область x,y,ширина,висота (у пікселях вихідної картинки)")
+    a.add_argument("--circle", type=lambda t: parse_nums(t, 3), help="область-коло cx,cy,радіус")
+    a.add_argument("--mask", default="", help="своя PNG-маска (біле = перемалювати), розміром як картинка")
+    a.add_argument("--denoise", type=float, default=0.5, help="сила зміни 0.05–1 (вираз обличчя 0.4–0.6, поза/зброя 0.6–0.8, підтяжка деталей 0.2–0.35)")
+    a.add_argument("--padding", type=int, default=64, help="поле навколо області для контексту (0–256)")
+    a.add_argument("--blur", type=int, default=8, help="розмиття краю маски (0–64)")
+    a.add_argument("--proc", type=int, default=1024, help="розмір обробки області 512–1536 (більше = дрібніші деталі)")
     a.add_argument("--dry-run", action="store_true", help="показати, що буде відправлено, і вийти")
     return a
 
 
 def main():
     a = parser().parse_args()
+    if a.inpaint or a.facefix:
+        return run_edit(a)
     body = build_request(a)
     if a.no_lora or a.negative is not None:
         print("УВАГА: типові LoRA або негативний промпт змінено вручну. Це не те саме, що кнопка на сайті.", flush=True)
