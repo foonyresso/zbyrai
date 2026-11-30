@@ -93,28 +93,32 @@ def call(path, payload=None, raw=False):
 
 
 def save_image(data, out):
-    """Сайт віддає WebP. Для .png/.jpg конвертуємо через Pillow, якщо він є; інакше зберігаємо як .webp."""
-    ext = os.path.splitext(out)[1].lower()
+    """Результат ЗАВЖДИ зберігається як WebP, незалежно від розширення в --out (воно підміняється на .webp).
+    Сайт зазвичай віддає WebP. Якщо прийшов PNG, конвертуємо через Pillow; без Pillow збережемо PNG із розширенням .png і попередимо."""
+    base = os.path.splitext(out)[0]
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
-    if ext in (".png", ".jpg", ".jpeg"):
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        path = base + ".webp"
+    else:
         try:
             import io
             from PIL import Image
-            im = Image.open(io.BytesIO(data))
-            im.convert("RGB").save(out, "JPEG" if ext != ".png" else "PNG", **({"quality": 95} if ext != ".png" else {}))
-            return out
+            buf = io.BytesIO(); Image.open(io.BytesIO(data)).convert("RGB").save(buf, "WEBP", quality=95)
+            data, path = buf.getvalue(), base + ".webp"
         except Exception:
-            out = os.path.splitext(out)[0] + ".webp"
-            print("Pillow недоступний: збережено як WebP -> " + out)
-    with open(out, "wb") as f:
+            path = base + ".png"
+            print("УВАГА: сервер віддав не WebP, а Pillow недоступний (pip install pillow), тому збережено PNG: " + path)
+    if path != out:
+        print("Файл збережено як " + path)
+    with open(path, "wb") as f:
         f.write(data)
-    return out
+    return path
 
 
 def parser():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--prompt", required=True, help="теги/опис англійською")
-    a.add_argument("--out", required=True, help="куди зберегти (.webp найточніше; .png/.jpg через Pillow)")
+    a.add_argument("--out", required=True, help="куди зберегти; результат завжди WebP (розширення підміняється на .webp)")
     a.add_argument("--negative", default=None, help="ПОВНІСТЮ замінити негативний промпт (небажано; краще --negative-add)")
     a.add_argument("--negative-add", default="", help="додати до типового негативного промпта")
     a.add_argument("--ratio", default="9:16", choices=RATIOS, help="пропорції (типово 9:16)")
