@@ -92,7 +92,7 @@ def call(path, payload=None, raw=False):
         sys.exit("Помилка %s: %s" % (e.code, msg or "запит відхилено"))
 
 
-def save_image(data, out):
+def save_image(data, out, quality=95):
     """Результат ЗАВЖДИ зберігається як WebP, незалежно від розширення в --out (воно підміняється на .webp).
     Сайт зазвичай віддає WebP. Якщо прийшов PNG, конвертуємо через Pillow; без Pillow збережемо PNG із розширенням .png і попередимо."""
     base = os.path.splitext(out)[0]
@@ -103,7 +103,7 @@ def save_image(data, out):
         try:
             import io
             from PIL import Image
-            buf = io.BytesIO(); Image.open(io.BytesIO(data)).convert("RGB").save(buf, "WEBP", quality=95)
+            buf = io.BytesIO(); Image.open(io.BytesIO(data)).convert("RGB").save(buf, "WEBP", quality=quality)
             data, path = buf.getvalue(), base + ".webp"
         except Exception:
             path = base + ".png"
@@ -134,6 +134,7 @@ def parser():
     a.add_argument("--no-lora", action="store_true", help="без LoRA")
     a.add_argument("--steps", type=int, default=0, help="2–12; 0 = як налаштовано на ПК")
     a.add_argument("--seed", type=int, default=-1); a.add_argument("--timeout", type=int, default=900)
+    a.add_argument("--quality", type=int, default=95, choices=range(90, 101), metavar="90-100", help="якість WebP при конвертації з PNG (типово 95; WebP із сервера зберігається як є, його якість задає воркер ≥90)")
     a.add_argument("--dry-run", action="store_true", help="показати, що буде відправлено, і вийти")
     return a
 
@@ -159,7 +160,7 @@ def main():
         time.sleep(4)
         st = call("status?id=" + job)
         if st["status"] == "done":
-            path = save_image(call("image?id=" + job, raw=True), a.out)
+            path = save_image(call("image?id=" + job, raw=True), a.out, a.quality)
             print("Готово: %s (seed %s)" % (path, (st.get("info") or {}).get("seed", "?"))); return
         if st["status"] == "error":
             print("Помилка генерації:", st.get("error")); sys.exit(3)
