@@ -331,7 +331,22 @@ def parser():
     return a
 
 
+def update():
+    """Оновити SKILL.md і сам скрипт з сайту однією командою: python3 sd_generate.py --update"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for name in ("SKILL.md", "sd_generate.py"):
+        req = urllib.request.Request(SITE + "/docs/claude-skill-sdxl/sd-image/" + name, headers={"User-Agent": "zbyrai-sd-cli/1.1"})
+        data = urllib.request.urlopen(req, timeout=60).read()
+        if name.endswith(".py") and b"def main" not in data:
+            sys.exit("Оновлення відхилено: отримано не скрипт")
+        with open(os.path.join(here, name), "wb") as f:
+            f.write(data)
+        print("Оновлено " + name)
+
+
 def main():
+    if "--update" in sys.argv:
+        return update()
     a = parser().parse_args()
     if a.inpaint or a.facefix:
         return run_edit(a)

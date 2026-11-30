@@ -15,4 +15,6 @@ curl -sSL https://zbyrai.pages.dev/docs/claude-skill-sdxl/sd-image/SKILL.md -o .
 curl -sSL https://zbyrai.pages.dev/docs/claude-skill-sdxl/sd-image/sd_generate.py -o .claude/skills/sd-image/sd_generate.py
 Якщо середовище блокує запуск завантаженого скрипта, попроси користувача покласти ці два файли в репозиторій.
 
+Оновлення потім: `python3 .claude/skills/sd-image/sd_generate.py --update`.
+
 Перший запуск: `python3 .claude/skills/sd-image/sd_generate.py --prompt "1girl, solo, garden" --out /tmp/t.webp --dry-run`, далі див. SKILL.md.
