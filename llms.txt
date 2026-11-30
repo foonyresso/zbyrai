@@ -1,0 +1,32 @@
+# Віддалений SD (zbyrai.pages.dev): вхід для проєктів і нейронок
+
+Що це: сервіс генерації картинок на ПК власника (Stable Diffusion, Forge). Це не Stability AI. Ви надсилаєте запит через скрипт, ПК генерує, ви отримуєте файл WebP. Якщо ПК вимкнений, скрипт виходить з кодом 2.
+
+## Що потрібно
+1. `SD_KEY=логін:пароль` у змінних середовища. Ключ видає власник (акаунт підтверджується в адмінці). Не друкуйте й не комітьте його. Немає ключа: попросіть користувача.
+2. Дозвіл на хост `zbyrai.pages.dev` у мережі середовища (інакше 403).
+3. Python 3 (Pillow потрібен лише для конвертації PNG і стиснення завеликого файлу для інпейнту).
+
+## Завантажити skill і скрипт
+```
+mkdir -p .claude/skills/sd-image
+curl -sSL https://zbyrai.pages.dev/docs/claude-skill-sdxl/sd-image/SKILL.md -o .claude/skills/sd-image/SKILL.md
+curl -sSL https://zbyrai.pages.dev/docs/claude-skill-sdxl/sd-image/sd_generate.py -o .claude/skills/sd-image/sd_generate.py
+```
+Якщо ваше середовище блокує запуск завантаженого скрипта, попросіть користувача покласти файли в репозиторій вручну (вміст тих самих двох файлів).
+
+## Перші кроки
+1. Прочитайте `.claude/skills/sd-image/SKILL.md`: прапорці, правила промптів, інпейнт.
+2. Перевірка без відправки: `python3 .claude/skills/sd-image/sd_generate.py --prompt "1girl, solo, garden" --out /tmp/t.webp --dry-run` (у виводі мають бути `LoRA: <lora:…>`).
+3. Справжня генерація: `python3 .claude/skills/sd-image/sd_generate.py --prompt "<теги>" --out img/pic.webp --ratio 3:4 --long 1216`. Успіх: «Готово … (seed N, id X)».
+4. Правка готової картинки (обличчя, вираз, поза, зброя, деталі): `--inpaint <id|файл> --box x,y,w,h --denoise 0.5` або `--facefix <id|файл>`; див. розділ у SKILL.md.
+
+## Коротко про правила
+- Промпт: теги Danbooru англійською через кому; поза конкретна; фон простий; без тексту на картинці. LoRA і негативний промпт скрипт додає сам.
+- Запити лише по одному (30–60 с). Не перегенеровуйте готове.
+- Помилки: код 2 ПК вимкнений (повторіть один запит, потім скажіть користувачу), 403 хост не дозволено, 3 помилка входу/генерації, 4 таймаут.
+
+## Де докладніше
+- Вхідна сторінка з прикладом промпта: https://zbyrai.pages.dev/docs/claude-skill-sdxl/START.md
+- Підключення покроково: https://zbyrai.pages.dev/docs/claude-skill-sdxl/CONNECT.md
+- Опис архітектури (для тих, хто розвиває SD): https://zbyrai.pages.dev/docs/claude-skill-sdxl/FOR-SD-PROJECT.md
