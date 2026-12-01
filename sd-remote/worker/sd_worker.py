@@ -156,6 +156,48 @@ def fetch_bytes(url, timeout=120):
         return r.read()
 
 
+# ---- Самооновлення: воркер сам порівнює себе з найсвіжішим файлом (GitHub, запасний — сайт) і перезапускається
+STOP = threading.Event()
+UPDATE_URLS = ["https://raw.githubusercontent.com/foonyresso/zbyrai/main/sd-remote/worker/sd_worker.py", "https://zbyrai.pages.dev/sd-remote/worker/sd_worker.py"]
+
+
+class Restart(Exception):
+    pass
+
+
+def try_update():
+    """Якщо на GitHub інший (новіший) sd_worker.py: перевіряє його, робить копію .bak, замінює файл і просить перезапуск."""
+    if not cfg.get("auto_update", True):
+        return
+    me = os.path.abspath(__file__)
+    for url in UPDATE_URLS:
+        try:
+            new = fetch_bytes(url, timeout=30)
+        except Exception:
+            continue
+        try:
+            src = new.decode("utf-8"); compile(src, "sd_worker.py", "exec")
+            if len(new) < 20000 or "def main" not in src:
+                raise ValueError("файл виглядає неповним")
+        except Exception as e:
+            log("Оновлення воркера пропущено: отриманий файл не пройшов перевірку (%s)" % short(e, 80), "yellow", "⚠ ")
+            return
+        with open(me, "rb") as f:
+            cur = f.read()
+        if hashlib.sha256(cur).hexdigest() == hashlib.sha256(new).hexdigest():
+            return
+        try:
+            shutil.copyfile(me, me + ".bak")
+            with open(me + ".new", "wb") as f:
+                f.write(new)
+            os.replace(me + ".new", me)
+        except Exception as e:
+            log("Не вдалося записати оновлення воркера: %s" % short(e, 100), "yellow", "⚠ ")
+            return
+        log("Знайдено нову версію воркера, оновлено. Перезапускаюсь…", "green", "↻ ")
+        raise Restart()
+
+
 def inpaint_body(p, init_b64):
     """img2img із маскою: лише зафарбована ділянка (Only masked), без ADetailer і апскейлу; інше як при генерації."""
     return {"init_images": [init_b64], "mask": p["mask"], "mask_blur": p.get("blur", 8), "inpainting_fill": 1, "inpaint_full_res": True,
@@ -466,7 +508,7 @@ def collect_stats():
 
 
 def stats_loop():
-    while True:
+    while not STOP.is_set():
         try:
             call(cfg["site"] + "/api/sd/stats", collect_stats(), cfg["token"], timeout=15)
         except Exception:
@@ -801,6 +843,7 @@ def main():
     detail("Збереження", (d or "(не вдалося дізнатися; перевір, що Forge запущений з --api)") + ("" if cfg["forge_save"] else "  [вимкнено]"))
     detail("Налаштування", "кроки %s · CFG %s · %s/%s · Shift %s  ·  Hires: %s, %s кр., denoise %s" % (cfg["steps"], cfg["cfg"], cfg["sampler"], cfg["scheduler"], cfg["shift"], cfg["hr_upscaler"], cfg["hr_steps"], cfg["hr_denoise"]))
     detail("Civitai", "ввімкнено (метадані LoRA)" if cfg.get("civitai") else "вимкнено")
+    try_update()   # на старті: підтягнути найсвіжішу версію, навіть якщо .bat узяв застарілу копію з сайту
     sync_loras(force=True)
     try:
         have = [k for k in TAG_REPOS if tag_files(k)]
@@ -810,6 +853,7 @@ def main():
     threading.Thread(target=stats_loop, daemon=True).start()   # стан ПК для сайту (кнопка «Стан ПК»)
     print()
     down, last, next_idle = False, None, time.time() + 300
+    next_upd = time.time() + 1800
     while True:
         sync_loras()
         try:
@@ -829,6 +873,8 @@ def main():
                 log("Немає зв'язку із сайтом: %s. Повторюю…" % short(e, 100), "red", "✖ "); down = True
             time.sleep(10); continue
         if not job:
+            if time.time() >= next_upd:   # раз на 30 хв, коли немає задач
+                next_upd = time.time() + 1800; try_update()
             if time.time() >= next_idle:   # раз на 5 хв: воркер живий, коли була остання дія
                 log("Очікую задач…  остання дія: %s" % (last or "ще не було"), "dim", "· "); next_idle = time.time() + 300
             time.sleep(cfg["poll"]); continue
@@ -857,6 +903,11 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        try:
+            main()
+        except Restart:
+            STOP.set()
+            rc = subprocess.call([sys.executable, os.path.abspath(__file__)] + sys.argv[1:])   # нова версія працює дочірнім процесом; цей лише чекає
+            sys.exit(rc)
     except KeyboardInterrupt:
-        log("Воркер зупинено", "yellow", "■ ")
+        STOP.set(); log("Воркер зупинено", "yellow", "■ ")
