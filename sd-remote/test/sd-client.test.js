@@ -8,6 +8,12 @@ test('queueText: черга, генерація, готово', () => {
   assert.equal(C.queueText({ status: 'running' }), 'Генерується на ПК…');
   assert.equal(C.queueText({ status: 'done' }), 'Готово');
 });
+test('queueText: скасовано', () => assert.equal(C.queueText({ status: 'cancelled' }), 'Скасовано'));
+test('canCancel: лише своя генерація, перемалювання й виправлення, поки вони в черзі чи виконуються', () => {
+  assert.ok(C.canCancel({ status: 'queued' })); assert.ok(C.canCancel({ status: 'running' })); assert.ok(C.canCancel({ status: 'running', kind: 'inpaint' })); assert.ok(C.canCancel({ status: 'queued', kind: 'facefix' }));
+  assert.ok(!C.canCancel({ status: 'done' })); assert.ok(!C.canCancel({ status: 'error' })); assert.ok(!C.canCancel({ status: 'cancelled' }));
+  assert.ok(!C.canCancel({ status: 'queued', kind: 'tag' })); assert.ok(!C.canCancel({ status: 'running', kind: 'tagctl' })); assert.ok(!C.canCancel(null));
+});
 test('pcText: сервер увімкнений/вимкнений/недоступний', () => {
   assert.equal(C.pcText({ online: true, queue: 0 }).text, 'Сервер увімкнений');
   assert.equal(C.pcText({ online: false, queue: 1 }).cls, 'off');

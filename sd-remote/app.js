@@ -13,7 +13,7 @@
     if (['gen', 'inp', 'lora', 'tpl', 'hist', 'links', 'ai', 'ideas', 'tagger'].indexOf(S.tab) < 0) S.tab = 'gen';   // напр. прибрана вкладка зі старого збереження
     if (!S.token) { try { var old = JSON.parse(localStorage.getItem('sd_state') || '{}'); if (old.token) S.token = old.token; } catch (e) { /* не критично */ } }
   }
-  function save() { try { localStorage.setItem(LS, JSON.stringify(Object.assign({}, S, { jobs: S.jobs.slice(-60).map(function (j) { var c = Object.assign({}, j); delete c.src; delete c.loading; delete c.dl; return c; }) }))); } catch (e) { /* не критично */ } }
+  function save() { try { localStorage.setItem(LS, JSON.stringify(Object.assign({}, S, { jobs: S.jobs.slice(-60).map(function (j) { var c = Object.assign({}, j); delete c.src; delete c.loading; delete c.dl; delete c.cancelling; return c; }) }))); } catch (e) { /* не критично */ } }
   function toast(t) { var el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(function () { el.classList.remove('show'); }, 3200); }
   function api(path, opt) {
     opt = opt || {}; opt.headers = Object.assign({ 'x-token': S.token, 'content-type': 'application/json' }, opt.headers || {});
@@ -73,14 +73,35 @@
 
   // ---------- прогрес і картинки
   function fmtPct(x) { return Math.round(x * 100) + '%'; }
-  function bar(frac, label) {
+  function bar(frac, label, job) {   // job: якщо її можна скасувати, під смужкою з'являється кнопка «Скасувати»
     var w = document.createElement('div'); w.className = 'pg';
     var t = document.createElement('div'); t.className = 'pl'; t.textContent = label;
     var b = document.createElement('div'); b.className = 'pbar' + (frac == null ? ' ind' : ''); var i = document.createElement('i'); if (frac != null) i.style.width = fmtPct(frac); b.appendChild(i);
-    w.appendChild(t); w.appendChild(b); return w;
+    w.appendChild(t); w.appendChild(b);
+    if (C.canCancel(job)) {
+      var c = document.createElement('button'); c.type = 'button'; c.className = 'pg-cancel'; c.disabled = !!job.cancelling;
+      c.textContent = job.cancelling ? 'Скасовую…' : '✕ Скасувати';
+      c.title = job.status === 'queued' ? 'Зняти цей запит із черги (інші запити не зачіпаються)' : 'Зупинити цю генерацію (інші запити не зачіпаються)';
+      c.addEventListener('click', function (e) { e.stopPropagation(); cancelJob(job); }); w.appendChild(c);
+    }
+    return w;
+  }
+  // Скасувати свою задачу: у черзі її знімають, виконувану воркер перериває. Чужу сервер не скасує.
+  function stopPoll(job) { if (timers[job.id]) { clearInterval(timers[job.id]); delete timers[job.id]; } }
+  function cancelJob(j) {
+    if (!C.canCancel(j) || j.cancelling) return;
+    j.cancelling = true; renderAll();
+    api('cancel', { method: 'POST', body: JSON.stringify({ id: j.id }) }).then(function (r) {
+      j.cancelling = false;
+      if (r.status === 'cancelled') { stopPoll(j); j.status = 'cancelled'; j.text = 'Скасовано'; j.error = ''; save(); toast(r.was === 'queued' ? 'Запит знято з черги' : 'Генерацію зупинено'); }
+      else toast(r.status === 'done' ? 'Вже готово: скасувати не вдалося' : 'Задача вже завершена');   // справжній стан підхопить опитування
+      renderAll();
+    }, function (e) { j.cancelling = false; toast(e.message); renderAll(); });
   }
   function stage(j) {   // реальний етап задачі
+    if (j.status === 'cancelled') return { text: 'Скасовано' };
     if (j.status === 'error') return { text: j.error || 'Помилка' };
+    if (j.cancelling && (j.status === 'queued' || j.status === 'running')) return { text: 'Скасовую…', frac: null };
     if (j.status === 'queued') return { text: j.text || 'У черзі…', frac: null };
     if (j.status === 'running') {
       var p = j.progress || 0;
@@ -115,19 +136,19 @@
     if (j.status === 'done' && (j.src || !j.live)) {
       var im = document.createElement('img'); im.src = imgUrl(j); im.alt = j.prompt; im.title = 'Відкрити: зум, редагування';
       im.addEventListener('click', function () { openView(j); }); box.appendChild(im);
-    } else if (st && j.status === 'error') box.textContent = st.text;
-    else if (st) box.appendChild(bar(st.frac, st.text));
+    } else if (st && (j.status === 'error' || j.status === 'cancelled')) box.textContent = st.text;
+    else if (st) box.appendChild(bar(st.frac, st.text, j));
   }
   function renderHistory() {
     var g = $('grid'); g.textContent = ''; $('empty').hidden = S.jobs.length > 0;
     S.jobs.slice().reverse().forEach(function (j) {
-      var card = document.createElement('div'); card.className = 'card' + (j.status === 'error' ? ' err' : '');
+      var card = document.createElement('div'); card.className = 'card' + (j.status === 'error' ? ' err' : j.status === 'cancelled' ? ' cancel' : '');
       var fr = document.createElement('div'), st = stage(j); fr.className = 'frame';
       if (j.status === 'done' && (j.src || !j.live)) {
         var im = document.createElement('img'); im.src = imgUrl(j); im.alt = j.prompt; im.loading = 'lazy'; im.title = 'Відкрити: зум, редагування';
         im.addEventListener('click', function () { openView(j); });
         im.addEventListener('error', function () { fr.textContent = 'Картинку видалено з сервера (зберігаються останні 40 і 7 днів)'; }); fr.appendChild(im);
-      } else if (st && st.frac !== undefined) fr.appendChild(bar(st.frac, st.text)); else fr.textContent = st ? st.text : '';
+      } else if (st && st.frac !== undefined) fr.appendChild(bar(st.frac, st.text, j)); else fr.textContent = st ? st.text : '';
       var cap = document.createElement('div'); cap.className = 'cap';
       var pr = document.createElement('span'); pr.className = 'pr'; pr.textContent = j.prompt; pr.title = j.prompt;
       var meta = document.createElement('span'); meta.textContent = j.w + '×' + j.h + (j.upscale > 1 ? ' ×' + j.upscale : '') + (j.seed >= 0 ? ' · seed ' + j.seed : '') + (j.kind === 'inpaint' ? ' · перемалювання ' + (j.denoise || '') : '') + (j.kind === 'upload' ? ' · своя картинка' : '') + (j.kind === 'facefix' ? ' · виправлення обличчя' : '');
@@ -164,16 +185,18 @@
   function openLog(j) { if (!j) return toast('Ще немає картинок'); $('logPre').textContent = logText(j); $('logDlg').showModal(); }
   function renderAll() { renderPreview(); renderHistory(); if (window.SDInp) SDInp.refresh(); }
 
+  function jobSig(j) { return [j.status, j.text, j.error, j.cancelling, Math.round((j.progress || 0) * 100), j.seed].join('|'); }
   function poll(job) {
     if (timers[job.id]) return;
     timers[job.id] = setInterval(function () {
       api('status?id=' + job.id).then(function (st) {
-        var was = job.status; job.status = st.status; job.text = C.queueText(st); job.error = st.error;
+        if (job.status === 'cancelled') return;   // відповідь на запит, надісланий до скасування
+        var before = jobSig(job), was = job.status; job.status = st.status; job.text = C.queueText(st); job.error = st.error;
         if (st.progress != null) job.progress = Math.max(job.progress || 0, st.progress);
         if (st.info && st.info.seed != null) job.seed = st.info.seed;
         if (st.info && (st.info.infotext || st.info.request)) job.log = { infotext: st.info.infotext || '', request: st.info.request || null, saved: st.info.saved || '' };
-        if (st.status === 'done' || st.status === 'error') { clearInterval(timers[job.id]); delete timers[job.id]; if (st.status === 'done' && was !== 'done') job.live = true; save(); }
-        renderAll();
+        if (st.status === 'done' || st.status === 'error' || st.status === 'cancelled') { stopPoll(job); if (st.status === 'done' && was !== 'done') job.live = true; save(); }
+        if (jobSig(job) !== before) renderAll();   // без змін не перемальовуємо: кнопка «Скасувати» не зникає з-під пальця
       }, function (e) {
         if (/не знайдено/.test(e.message)) { job.status = 'error'; job.error = e.message; clearInterval(timers[job.id]); delete timers[job.id]; save(); renderAll(); }
       });
@@ -314,7 +337,7 @@
   SDLoras.init({ toast: toast, state: S, get: loraList, set: function (l) { if (loraCtx === 'inp') S.inp.loras = l; else S.loras = l; save(); }, save: save, insert: insertText, api: api });
   SDBuilder.init({ get: function () { return S.prompt; }, set: function (t) { S.prompt = t; edP.set(t); save(); SDBuilder.refresh(); },
     colors: { get: function (id) { var a = S.colors[id]; return a && a.length ? a : [null]; }, set: function (id, a) { S.colors[id] = a; save(); } } });
-  SDInp.init({ state: S, save: save, toast: toast, setTab: function (t) { S.tab = t; syncLayout(); save(); }, imgUrl: imgUrl, jobs: function () { return S.jobs; }, enqueue: enqueue, api: api, addUpload: function (j) { S.jobs.push(j); save(); renderAll(); }, updateGo: updateGo, progressNode: function (j) { var st = stage(j); return st ? bar(st.frac, st.text) : null; } });
+  SDInp.init({ state: S, save: save, toast: toast, setTab: function (t) { S.tab = t; syncLayout(); save(); }, imgUrl: imgUrl, jobs: function () { return S.jobs; }, enqueue: enqueue, api: api, addUpload: function (j) { S.jobs.push(j); save(); renderAll(); }, updateGo: updateGo, progressNode: function (j) { var st = stage(j); return st ? bar(st.frac, st.text, j) : null; } });
   SDLinks.init({ state: S, save: save, toast: toast });
   if (window.SDAiPrompts) SDAiPrompts.init({ toast: toast });
   if (window.SDIdeas) SDIdeas.init({ toast: toast });
@@ -324,5 +347,5 @@
   syncLayout();   // модулі вже готові: застосувати відкриту вкладку (LoRA, Перемалювання)
   checkToken();
   setInterval(function () { if (S.token) ping(); }, 15000);
-  S.jobs.forEach(function (j) { delete j.loading; });
+  S.jobs.forEach(function (j) { delete j.loading; delete j.cancelling; });
 })();

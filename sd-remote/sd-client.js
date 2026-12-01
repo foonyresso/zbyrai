@@ -76,7 +76,12 @@
     if (st.status === 'queued') return 'У черзі: ' + st.position;
     if (st.status === 'running') return 'Генерується на ПК…';
     if (st.status === 'done') return 'Готово';
+    if (st.status === 'cancelled') return 'Скасовано';
     return st.error || 'Помилка';
+  }
+  // Чи можна скасувати задачу: лише генерацію, перемалювання й виправлення обличчя, поки вони в черзі або виконуються (службові задачі тегера не скасовуються)
+  function canCancel(job) {
+    return !!job && (job.status === 'queued' || job.status === 'running') && !/^(tag|tagctl|upload)$/.test(job.kind || '');
   }
   function pcText(ping) {
     if (!ping) return { cls: 'off', text: 'Сервер недоступний' };
@@ -87,6 +92,6 @@
     var s = String(prompt || 'sd').toLowerCase().replace(/[^a-z0-9а-яіїєґ]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'sd';
     return s + (seed != null && seed >= 0 ? '-' + seed : '') + '.' + (ext || 'webp');
   }
-  var api = { RATIOS: RATIOS, LONG_MIN: LONG_MIN, LONG_MAX: LONG_MAX, LONG_STEP: LONG_STEP, FINAL_MAX: FINAL_MAX, maxUpscale: maxUpscale, sizeFor: sizeFor, finalSize: finalSize, tagText: tagText, norm: norm, splitTags: splitTags, hasTag: hasTag, toggleTag: toggleTag, countIn: countIn, searchTags: searchTags, COLORS: COLORS, colorsFor: colorsFor, colorEntry: colorEntry, findEntry: findEntry, recolor: recolor, queueText: queueText, pcText: pcText, fileName: fileName };
+  var api = { RATIOS: RATIOS, LONG_MIN: LONG_MIN, LONG_MAX: LONG_MAX, LONG_STEP: LONG_STEP, FINAL_MAX: FINAL_MAX, maxUpscale: maxUpscale, sizeFor: sizeFor, finalSize: finalSize, tagText: tagText, norm: norm, splitTags: splitTags, hasTag: hasTag, toggleTag: toggleTag, countIn: countIn, searchTags: searchTags, COLORS: COLORS, colorsFor: colorsFor, colorEntry: colorEntry, findEntry: findEntry, recolor: recolor, queueText: queueText, canCancel: canCancel, pcText: pcText, fileName: fileName };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SDClient = api;
 })(typeof window !== 'undefined' ? window : globalThis);

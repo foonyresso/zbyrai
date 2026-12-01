@@ -165,6 +165,7 @@
         notified[j.id] = 1; if (chain().indexOf(j.id) < 0) { chain().push(j.id); host.save(); }
         if (cur && cur.id === j.srcId && !$('vInp').hidden) { setTimeout(function () { select(j, true); }, 50); host.toast('Готово: нова версія. Повзунок показує «до / після».'); }   // автоматично показати результат поруч зі старою
         else if (cur && cur.id === j.srcId) { cur = j; host.state.inp.src = j.id; }
+      } else if (j.status === 'cancelled') { notified[j.id] = 1;
       } else if (j.status === 'error') { notified[j.id] = 1; host.toast((j.kind === 'facefix' ? 'Виправлення обличчя не вдалося: ' : 'Перемалювання не вдалося: ') + (j.error || 'помилка')); }
     });
     if (!$('vInp').hidden) { strip(false); busy(); }

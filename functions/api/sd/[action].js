@@ -1,5 +1,5 @@
 // API «Віддаленого SD» на Cloudflare Pages Functions + D1.
-// Друг: register/login/me/submit/status/image/ping. Адмін (x-admin): admin-list/admin-set. Воркер на ПК (Bearer WORKER_TOKEN): next/result.
+// Друг: register/login/me/submit/cancel/status/image/ping. Адмін (x-admin): admin-list/admin-set. Воркер на ПК (Bearer WORKER_TOKEN): next/result.
 // Налаштування Cloudflare описані в sd-remote/README.md.
 import { LIMITS, userOf, cleanParams, b64ToBytes, validLogin, validPass, hashPassword, randomToken } from './sd-core.js';
 
@@ -17,6 +17,7 @@ export async function onRequest({ request, env, params }) {
     if (action === 'login' && method === 'POST') return login(request, env, db);
     if (action === 'me' && method === 'GET') return me(request, db);
     if (action === 'submit' && method === 'POST') return submit(request, db);
+    if (action === 'cancel' && method === 'POST') return cancel(request, db);
     if (action === 'upload' && method === 'POST') return upload(request, db);
     if (action === 'civ' && method === 'GET') return civ(request, env, db, url);
     if (action === 'loras' && method === 'GET') return loras(request, db);
@@ -176,6 +177,22 @@ async function submit(request, db) {
   return J({ id });
 }
 
+// Скасування СВОЄЇ задачі: у черзі (воркер її вже не візьме) або тієї, що виконується (воркер побачить це в progress і перерве Forge).
+// Чужу задачу скасувати не можна: для неї відповідь така сама, як для неіснуючої.
+async function cancel(request, db) {
+  const user = await authed(request, db);
+  if (!user) return J({ error: 'Потрібно увійти' }, 401);
+  const b = await body(request), id = String((b && b.id) || '');
+  if (!/^[0-9a-f-]{36}$/.test(id)) return J({ error: 'Некоректний запит' }, 400);
+  const j = await db.prepare('SELECT user, status FROM jobs WHERE id=?').bind(id).first();
+  if (!j || j.user !== user) return J({ error: 'Задачі не знайдено (можливо, застаріла)' }, 404);
+  if (j.status !== 'queued' && j.status !== 'running') return J({ ok: true, status: j.status });   // вже готова, зі збоєм або скасована: нічого не міняємо
+  const r = await db.prepare("UPDATE jobs SET status='cancelled', error='', updated=? WHERE id=? AND user=? AND status IN ('queued','running') RETURNING id").bind(now(), id, user).first();
+  if (!r) { const cur = await db.prepare('SELECT status FROM jobs WHERE id=?').bind(id).first(); return J({ ok: true, status: cur ? cur.status : 'cancelled' }); }   // воркер встиг завершити її між двома запитами
+  await db.prepare('DELETE FROM meta WHERE k=?').bind('p:' + id).run();
+  return J({ ok: true, status: 'cancelled', was: j.status });
+}
+
 async function status(url, db) {
   const id = url.searchParams.get('id') || '';
   const r = await db.prepare('SELECT status,error,info,created FROM jobs WHERE id=?').bind(id).first();
@@ -212,16 +229,16 @@ async function result(request, db) {
   const id = String(b.id || ''), t = now();
   await db.prepare('DELETE FROM meta WHERE k=?').bind('p:' + id).run();
   if (b.error) {
-    await db.prepare("UPDATE jobs SET status='error', error=?, updated=? WHERE id=?").bind(String(b.error).slice(0, 300), t, id).run();
+    await db.prepare("UPDATE jobs SET status='error', error=?, updated=? WHERE id=? AND status <> 'cancelled'").bind(String(b.error).slice(0, 300), t, id).run();
     return J({ ok: true });
   }
   if (b.data && typeof b.data === 'object') {   // службові задачі без картинки (тегер): результат лежить в info
     let json = JSON.stringify(b.data); if (json.length > 60000) { b.data.tags = (b.data.tags || []).slice(0, 120); json = JSON.stringify(b.data); }
-    await db.prepare("UPDATE jobs SET status='done', info=?, updated=? WHERE id=?").bind(json.slice(0, 60000), t, id).run();
+    await db.prepare("UPDATE jobs SET status='done', info=?, updated=? WHERE id=? AND status <> 'cancelled'").bind(json.slice(0, 60000), t, id).run();
     return J({ ok: true });
   }
   if (!b.image || b.image.length > 1.5e6) return J({ error: 'Картинка порожня або завелика (макс. ~1 МБ)' }, 400);
-  await db.prepare("UPDATE jobs SET status='done', image=?, mime=?, info=?, updated=? WHERE id=?").bind(b.image, b.mime === 'image/png' ? 'image/png' : 'image/webp', safeInfo(b.info), t, id).run();
+  await db.prepare("UPDATE jobs SET status='done', image=?, mime=?, info=?, updated=? WHERE id=? AND status <> 'cancelled'").bind(b.image, b.mime === 'image/png' ? 'image/png' : 'image/webp', safeInfo(b.info), t, id).run();   // скасовану задачу результат не воскрешає
   const j = await db.prepare('SELECT user FROM jobs WHERE id=?').bind(id).first();
   if (j) await pruneImages(db, j.user);
   return J({ ok: true });
@@ -244,13 +261,18 @@ async function lorasSync(request, db) {
   return J({ ok: true, count: items.length, received: b.loras.length });
 }
 
-// Воркер передає реальний прогрес генерації (0…1) із Forge; зберігається в meta як проміле
+// Воркер передає реальний прогрес генерації (0…1) із Forge; зберігається в meta як проміле.
+// Без поля p це лише перевірка: у відповіді cancel=true, якщо користувач скасував задачу (воркер тоді перериває Forge).
+// Прогрес пишеться лише для задачі, що виконується: після скасування запис не з'являється.
 async function progress(request, db) {
   const b = await body(request);
   if (!b || !/^[0-9a-f-]{36}$/.test(String(b.id))) return J({ error: 'Некоректний запит' }, 400);
-  const v = Math.round(Math.min(1, Math.max(0, Number(b.p) || 0)) * 1000);
-  await db.prepare('INSERT INTO meta (k,v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind('p:' + b.id, v).run();
-  return J({ ok: true });
+  if (b.p != null) {
+    const v = Math.round(Math.min(1, Math.max(0, Number(b.p) || 0)) * 1000);
+    await db.prepare("INSERT INTO meta (k,v) SELECT ?,? WHERE EXISTS (SELECT 1 FROM jobs WHERE id=? AND status='running') ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind('p:' + b.id, v, b.id).run();
+  }
+  const j = await db.prepare('SELECT status FROM jobs WHERE id=?').bind(b.id).first();
+  return J({ ok: true, cancel: !!j && j.status === 'cancelled' });
 }
 
 // Лог генерації: seed, підсумок Forge (infotext) і запит воркера; обмежено за розміром
