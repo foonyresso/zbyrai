@@ -4,12 +4,24 @@
 Вхідні підключення до ПК не потрібні. Лише стандартна бібліотека Python (+ Pillow, він уже є у venv Forge).
 
 Запуск (з папки Forge, venv-Python):  venv\\Scripts\\python.exe sd_worker.py
-Налаштування: змінні середовища SD_SITE, SD_TOKEN, SD_FORGE або файл worker.json поруч зі скриптом."""
+Налаштування: змінні середовища SD_SITE, SD_TOKEN, SD_FORGE або файл worker.json поруч зі скриптом.
+Самооновлення: при запуску й раз на 30 хв (коли немає задач) воркер перевіряє raw.githubusercontent.com (main) і zbyrai.pages.dev,
+бере джерело з більшим WORKER_VERSION (старішою копією ніколи не перезаписує), сам перезапускається. "auto_update": false у worker.json вимикає."""
 import base64, hashlib, io, json, os, re, shutil, subprocess, sys, textwrap, threading, time, urllib.request, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+WORKER_VERSION = 1   # ПІДНІМАЙ на 1 при кожній зміні воркера: за цим числом воркери на ПК розуміють, що з'явилась новіша версія
+RESTART_CODE = 75    # код виходу «оновився, перезапусти мене» (його ловить супервізор нижче)
+UPDATE_SOURCES = [   # першим іде GitHub (завжди свіжий main), pages.dev — запасний; бере те, де WORKER_VERSION більший
+    "https://raw.githubusercontent.com/foonyresso/zbyrai/main/sd-remote/worker/",
+    "https://zbyrai.pages.dev/sd-remote/worker/",
+]
 cfg = {
     "site": "https://zbyrai.pages.dev", "token": "", "forge": "http://127.0.0.1:7860", "poll": 4,
+    # самооновлення: перевіряти при запуску й раз на update_every хвилин
+    "auto_update": True, "update_every": 30,
+    # тегер: вивантажувати моделі з відеопам'яті перед генерацією й після стількох хвилин без тегування (0 — не вивантажувати за простою)
+    "tagger_idle_min": 5,
     # налаштування генерації за замовчуванням (модель anima_turbo); кожне можна змінити в worker.json
     "steps": 8, "cfg": 1.4, "shift": 3, "sampler": "Euler a", "scheduler": "Beta",
     # Hires. fix (апскейл): множник приходить із сайту
@@ -238,7 +250,7 @@ def _generate(p):
 # ---- Тегер (розширення Tagger у Forge) і стан ПК для сайту
 START = time.time()
 DUR = []   # тривалості останніх генерацій, с (для середнього часу на сайті)
-TAGGER = {"sess": {}, "loaded": False, "model": "", "ok": None, "err": "", "dl": None}
+TAGGER = {"sess": {}, "loaded": False, "model": "", "ok": None, "err": "", "dl": None, "found": {}, "miss": {}, "src": {}}
 TAG_REPOS = {   # ключ моделі на сайті -> (репозиторій Hugging Face, тип, файли моделі й тегів)
     "eva02": ("SmilingWolf/wd-eva02-large-tagger-v3", "wd", ("model.onnx", "selected_tags.csv")),
     "swinv2": ("SmilingWolf/wd-swinv2-tagger-v3", "wd", ("model.onnx", "selected_tags.csv")),
@@ -252,20 +264,61 @@ def tagger_dir():
     return cfg.get("tagger_dir") or os.path.join(HERE, "models", "TaggerOnnx")
 
 
+def tag_roots():
+    """Де шукати вже наявні файли моделей: папки Forge, кеш Hugging Face (HF_HOME тощо), свої шляхи з worker.json ("tagger_search")."""
+    home = os.path.expanduser("~")
+    roots = [os.path.join(HERE, d) for d in ("models", "extensions", "cache", ".cache")]
+    for v in ("HF_HUB_CACHE", "HUGGINGFACE_HUB_CACHE"):
+        if os.environ.get(v):
+            roots.append(os.environ[v])
+    if os.environ.get("HF_HOME"):
+        roots.append(os.path.join(os.environ["HF_HOME"], "hub"))
+    roots += [os.path.join(home, ".cache", "huggingface"), os.path.join(os.environ.get("LOCALAPPDATA", home), "huggingface")]
+    roots += list(cfg.get("tagger_search") or [])
+    seen, out = set(), []
+    for r in roots:
+        k = os.path.normcase(os.path.abspath(r))
+        if k not in seen and os.path.isdir(r):
+            seen.add(k); out.append(r)
+    return out
+
+
+def tag_search(key, roots=None):
+    """Шукає готові файли моделі на диску: (шляхи, звідки) або None. Підходить і кеш Hugging Face (models--org--repo/snapshots/хеш/), і папки розширення Tagger."""
+    repo, kind, names = TAG_REPOS[key]
+    want = norm_name(TAG_FOLDER[key]); want_repo = norm_name(repo.replace("/", "--"))
+    for root in (roots if roots is not None else tag_roots()):
+        for dp, dn, fn in os.walk(root, followlinks=True):
+            if dp[len(root):].count(os.sep) >= 7:
+                dn[:] = []; continue
+            if not all(n in fn for n in names):
+                continue
+            paths = [os.path.join(dp, n) for n in names]
+            if not all(os.path.isfile(x) and os.path.getsize(x) > 0 for x in paths):
+                continue
+            tail = norm_name(" ".join(dp.replace("\\", "/").split("/")[-5:]))
+            if kind == "ml" or want in tail or want_repo in tail:   # ml-файли мають унікальні назви; wd — за назвою папки/репозиторію
+                return paths, ("кеш Hugging Face" if "models--" in dp else "знайдено на ПК") + ": " + dp
+    return None
+
+
 def tag_files(key):
-    """Шляхи (модель, теги) на диску або None. Спершу своя папка воркера, потім пошук готових файлів розширення Tagger у папці Forge."""
+    """Шляхи (модель, теги) на диску або None. Спершу папка воркера, потім уже наявні файли (розширення Tagger, кеш Hugging Face); результат запам'ятовується."""
     repo, kind, names = TAG_REPOS[key]
     own = os.path.join(tagger_dir(), TAG_FOLDER[key]); paths = [os.path.join(own, n) for n in names]
     if all(os.path.isfile(p) for p in paths):
+        TAGGER["src"][key] = "папка воркера: " + own
         return paths
-    if kind == "wd":   # розширення Tagger кладе моделі як <папка>/model.onnx + selected_tags.csv: шукаємо за назвою папки
-        want = norm_name(TAG_FOLDER[key])
-        for root in (os.path.join(HERE, "models"), os.path.join(HERE, "extensions")):
-            for dp, dn, fn in os.walk(root):
-                if dp.count(os.sep) - root.count(os.sep) > 4:
-                    dn[:] = []; continue
-                if "model.onnx" in fn and "selected_tags.csv" in fn and want in norm_name(os.path.basename(dp) + os.path.basename(os.path.dirname(dp))):
-                    return [os.path.join(dp, "model.onnx"), os.path.join(dp, "selected_tags.csv")]
+    f = TAGGER["found"].get(key)
+    if f and all(os.path.isfile(x) for x in f[0]):
+        return f[0]
+    if time.time() - TAGGER["miss"].get(key, 0) < 120:   # не гортати диск щоразу (стан ПК питає раз на 10 с)
+        return None
+    r = tag_search(key)
+    if r:
+        TAGGER["found"][key] = r; TAGGER["src"][key] = r[1]
+        return r[0]
+    TAGGER["miss"][key] = time.time()
     return None
 
 
@@ -283,7 +336,7 @@ def tag_download(key):
             if os.path.isfile(dst):
                 continue
             url = "https://huggingface.co/%s/resolve/main/%s" % (repo, n)
-            log("Тегер: завантажую %s (%s)…" % (n, repo), "cyan", "⇣ ")
+            log("Тегер: на ПК файлів нема (шукав у: %s), завантажую %s (%s)…" % ("; ".join(tag_roots()) or "—", n, repo), "cyan", "⇣ ")
             req = urllib.request.Request(url, headers={"User-Agent": UA})
             with urllib.request.urlopen(req, timeout=60) as r, open(dst + ".part", "wb") as f:
                 total = int(r.headers.get("Content-Length") or 0); got = 0; shown = -1
@@ -305,6 +358,7 @@ def tag_download(key):
 
 def tag_ensure(key):
     """Повертає шляхи до файлів моделі; якщо їх нема — качає з Hugging Face (чекає до 8 хв, потім просить повторити)."""
+    TAGGER["miss"].pop(key, None)   # перед докачуванням шукаємо ще раз без кешу промахів
     p = tag_files(key)
     if p:
         return p
@@ -336,7 +390,19 @@ def ort_module():
         return ort
 
 
+def tag_unload(why=""):
+    """Вивантажує моделі тегера (звільняє VRAM). Викликається лише з головного циклу, тож гонки з tag_infer нема."""
+    if not TAGGER["sess"]:
+        return False
+    TAGGER["sess"].clear(); TAGGER["loaded"] = False; TAGGER["model"] = ""
+    import gc; gc.collect()
+    if why:
+        log("Тегер: моделі вивантажено з відеопам'яті (%s)" % why, "cyan", "○ ")
+    return True
+
+
 def tag_session(key):
+    TAGGER["used"] = time.time()
     if key in TAGGER["sess"]:
         return TAGGER["sess"][key]
     ort = ort_module(); mp, tp = tag_ensure(key); repo, kind, names = TAG_REPOS[key]
@@ -357,6 +423,7 @@ def tag_session(key):
     TAGGER["sess"][key] = {"sess": sess, "tags": tags, "kind": kind, "prov": sess.get_providers()[0]}
     TAGGER["loaded"] = True; TAGGER["model"] = key; TAGGER["ok"] = True; TAGGER["err"] = ""
     log("Тегер: модель %s завантажена (%s)" % (key, TAGGER["sess"][key]["prov"].replace("ExecutionProvider", "")), "green", "● ")
+    detail("Файли", TAGGER["src"].get(key) or os.path.dirname(mp), None, wrap=False)
     return TAGGER["sess"][key]
 
 
@@ -395,13 +462,13 @@ def run_tag(p):
     except Exception:
         raise RuntimeError("не вдалося завантажити картинку з сайту (її могло бути видалено)")
     tags, rating = tag_infer(p["model"], src)
+    TAGGER["used"] = time.time()
     return {"kind": "tag", "model": p["model"], "name": TAG_FOLDER[p["model"]], "tags": [[t, round(c, 3)] for t, c in tags[:300]], "rating": [[t, round(c, 3)] for t, c in rating[:4]]}
 
 
 def run_tagctl(p):
     if p.get("action") == "unload":
-        TAGGER["sess"].clear(); TAGGER["loaded"] = False; TAGGER["model"] = ""
-        import gc; gc.collect()
+        tag_unload()
         return {"kind": "tagctl", "action": "unload"}
     tag_session(p["model"])
     return {"kind": "tagctl", "action": "load", "model": p["model"], "name": TAG_FOLDER[p["model"]]}
@@ -792,10 +859,157 @@ def job_done(job, t0, img, mime, seed, infotext, saved, outdir):
         detail("Forge", short(lines[-1], 150), "dim")
 
 
+# ---------- самооновлення ----------
+def parse_version(text, name="WORKER_VERSION"):
+    """Число з рядка `WORKER_VERSION = N` (або `rem bat-version: N` для .bat); None, якщо нема."""
+    m = re.search(r"^(?:%s\s*=|rem\s+bat-version:)\s*(\d+)" % re.escape(name), text, re.M | re.I)
+    return int(m.group(1)) if m else None
+
+
+def fetch_bytes(url, timeout=20):
+    req = urllib.request.Request(url + ("&" if "?" in url else "?") + "t=%d" % time.time(), headers={"User-Agent": UA, "Cache-Control": "no-cache"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read(3_000_000)
+
+
+def bad_version(folder):
+    """Остання версія, що впала при запуску й була відкочена (sd_worker.bad): її не ставимо знову."""
+    try:
+        with open(os.path.join(folder, "sd_worker.bad")) as f:
+            return int(f.read().strip() or 0)
+    except Exception:
+        return 0
+
+
+def update_bat(fetch, folder, sources):
+    """Новіший start-worker.bat кладе поруч як start-worker.bat.new: сам .bat підміниться при наступному запуску (запущений файл не чіпаємо)."""
+    path = os.path.join(folder, "start-worker.bat")
+    if not os.path.exists(path):
+        return False
+    with open(path, encoding="utf-8", errors="replace") as f:
+        local = parse_version(f.read(), "bat") or 0
+    best = None
+    for base in sources:
+        try:
+            data = fetch(base + "start-worker.bat")
+            ver = parse_version(data.decode("utf-8-sig"), "bat")
+        except Exception:
+            continue
+        if ver and (best is None or ver > best[0]):
+            best = (ver, data)
+    if not best or best[0] <= local:
+        return False
+    data = best[1].replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")   # .bat мусить мати CRLF
+    with open(path + ".new", "wb") as f:
+        f.write(data)
+    return best[0]
+
+
+def check_update(fetch=fetch_bytes, folder=None, current=None, sources=None, name="sd_worker.py"):
+    """Бере з джерел файл із найбільшим WORKER_VERSION; якщо він більший за поточний — атомарно замінює скрипт (стара копія → .bak).
+    Повертає нову версію або 0. Недоступне/зіпсоване джерело пропускає; старішою копією не перезаписує."""
+    folder = folder or HERE
+    current = WORKER_VERSION if current is None else current
+    sources = sources or cfg.get("update_sources") or UPDATE_SOURCES
+    best, errors = None, []
+    for base in sources:
+        try:
+            data = fetch(base + name)
+            text = data.decode("utf-8-sig")
+            ver = parse_version(text)
+            if ver is None:
+                raise ValueError("у файлі немає WORKER_VERSION")
+            compile(text, name, "exec")   # зіпсований/обрізаний файл не ставимо
+        except Exception as e:
+            errors.append("%s: %s" % (base.split("/")[2], short(e, 60))); continue
+        if best is None or ver > best[0]:
+            best = (ver, data, base)
+    if best is None:
+        log("Оновлення: воркер із джерел недоступний (%s)" % "; ".join(errors), "yellow", "↻ ")
+    updated = 0
+    ver, data, base = best or (0, b"", "")
+    if best and ver > current and ver > bad_version(folder):
+        path = os.path.join(folder, name)
+        if os.path.exists(path):
+            shutil.copyfile(path, path + ".bak")
+        with open(path + ".new", "wb") as f:
+            f.write(data)
+        os.replace(path + ".new", path)
+        log("Знайдено новішу версію воркера: %d → %d (%s)" % (current, ver, base.split("/")[2]), "green", "↻ ")
+        updated = ver
+    try:
+        nb = update_bat(fetch, folder, sources)
+        if nb:
+            log("Новіший start-worker.bat (версія %d) підставиться при наступному запуску" % nb, "cyan", "↻ ")
+    except Exception as e:
+        log("start-worker.bat не оновлено: " + short(e, 80), "yellow", "↻ ")
+    return updated
+
+
+def rollback(folder=None, name="sd_worker.py"):
+    """Нова версія впала одразу після оновлення: повертає .bak і запам'ятовує, що ця версія погана."""
+    folder = folder or HERE
+    path = os.path.join(folder, name)
+    if not os.path.exists(path + ".bak"):
+        return 0
+    with open(path, encoding="utf-8", errors="replace") as f:
+        bad = parse_version(f.read()) or 0
+    with open(os.path.join(folder, "sd_worker.bad"), "w") as f:
+        f.write(str(bad))
+    os.replace(path + ".bak", path)
+    return bad
+
+
+def auto_update():
+    """Перевірка оновлення; якщо оновилось — вихід із кодом перезапуску (супервізор запустить нову версію)."""
+    try:
+        if check_update():
+            log("Перезапускаюсь у нову версію…", "green", "↻ ")
+            sys.exit(RESTART_CODE)
+    except SystemExit:
+        raise
+    except Exception as e:
+        log("Оновлення не вдалося: " + short(e, 100), "yellow", "↻ ")
+
+
+def supervise():
+    """Батьківський процес: запускає сам воркер дочірнім і перезапускає його, коли той оновився (код 75).
+    Якщо щойно оновлена версія одразу падає — відкочує попередню."""
+    env = dict(os.environ, SD_WORKER_CHILD="1")
+    fast, after_update = 0, False
+    while True:
+        t0 = time.time()
+        try:
+            code = subprocess.call([sys.executable, os.path.abspath(__file__)] + sys.argv[1:], env=env)
+        except KeyboardInterrupt:
+            return 0
+        lived = time.time() - t0
+        if code == RESTART_CODE:
+            fast = fast + 1 if lived < 20 else 0
+            if fast >= 5:
+                log("Забагато перезапусків підряд, зупиняюсь", "red", "✖ "); return 1
+            after_update = True
+            continue
+        if after_update and lived < 30 and code not in (0, 2):
+            bad = rollback()
+            if bad:
+                log("Нова версія %d одразу впала (код %s), повернув попередню" % (bad, code), "red", "✖ ")
+                after_update = False
+                continue
+        return code
+
+
+AUTO_UPDATE = bool(cfg.get("auto_update", True)) and not os.environ.get("SD_NO_UPDATE")
+
+
 def main():
     if not cfg["token"]:
-        sys.exit("Не задано токен: SD_TOKEN або worker.json {\"token\": \"...\"}")
+        sys.stderr.write("Не задано токен: SD_TOKEN або worker.json {\"token\": \"...\"}\n"); sys.exit(2)
+    updating = AUTO_UPDATE and os.environ.get("SD_WORKER_CHILD") == "1"   # оновлюємось лише під супервізором, який нас перезапустить
+    if updating:
+        auto_update()
     log("Воркер запущено (Ctrl+C щоб зупинити)", "green", "● ")
+    detail("Версія", "%d%s" % (WORKER_VERSION, "  ·  самооновлення раз на %s хв" % cfg["update_every"] if updating else "  ·  самооновлення вимкнено"))
     detail("Сайт", cfg["site"]); detail("Forge", cfg["forge"])
     d = forge_outdir()
     detail("Збереження", (d or "(не вдалося дізнатися; перевір, що Forge запущений з --api)") + ("" if cfg["forge_save"] else "  [вимкнено]"))
@@ -804,12 +1018,17 @@ def main():
     sync_loras(force=True)
     try:
         have = [k for k in TAG_REPOS if tag_files(k)]
-        detail("Тегер", "локально готові моделі: " + (", ".join(have) or "жодної (докачаються з Hugging Face при першому запуску)") + "  ·  папка: " + tagger_dir())
+        detail("Тегер", "локально готові моделі: " + (", ".join(have) or "жодної (докачаються з Hugging Face при першому запуску)") + "  ·  папка для нових: " + tagger_dir())
+        for k in have:
+            detail("", "%s ← %s" % (k, TAGGER["src"].get(k, "?")), "dim", wrap=False)
+        if len(have) < len(TAG_REPOS):
+            detail("Шукав у", "; ".join(tag_roots()) or "(папок для пошуку нема)", "dim")
     except Exception as e:
         detail("Тегер", "помилка перевірки: " + short(e, 120), "yellow")
     threading.Thread(target=stats_loop, daemon=True).start()   # стан ПК для сайту (кнопка «Стан ПК»)
     print()
     down, last, next_idle = False, None, time.time() + 300
+    next_update = time.time() + cfg["update_every"] * 60
     while True:
         sync_loras()
         try:
@@ -829,11 +1048,17 @@ def main():
                 log("Немає зв'язку із сайтом: %s. Повторюю…" % short(e, 100), "red", "✖ "); down = True
             time.sleep(10); continue
         if not job:
+            if updating and time.time() >= next_update:   # лише коли немає задач
+                auto_update(); next_update = time.time() + cfg["update_every"] * 60
+            idle = cfg.get("tagger_idle_min") or 0
+            if idle and TAGGER["sess"] and time.time() - TAGGER.get("used", 0) > idle * 60:
+                tag_unload("простій %s хв" % idle)
             if time.time() >= next_idle:   # раз на 5 хв: воркер живий, коли була остання дія
                 log("Очікую задач…  остання дія: %s" % (last or "ще не було"), "dim", "· "); next_idle = time.time() + 300
             time.sleep(cfg["poll"]); continue
         if job["params"].get("kind") in ("tag", "tagctl"):
             handle_aux(job); last = stamp(); next_idle = time.time() + 300; continue
+        tag_unload("перед генерацією")   # Forge потребує всю VRAM
         job_start(job)
         t0 = time.time()
         try:
@@ -856,6 +1081,8 @@ def main():
 
 
 if __name__ == "__main__":
+    if AUTO_UPDATE and os.environ.get("SD_WORKER_CHILD") != "1":
+        sys.exit(supervise())
     try:
         main()
     except KeyboardInterrupt:
