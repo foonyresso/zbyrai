@@ -5,23 +5,35 @@
   var $ = function (id) { return document.getElementById(id); };
   function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
 
-  // Моделі на вибір: опис і рекомендований поріг упевненості (орієнтовні: за демо автора моделей SmilingWolf — 0.35 для WD; ML-Danbooru видає впевненість інакше, тож поріг високий)
+  // Моделі на вибір: опис і поріг упевненості за замовчуванням (rec) для кожної моделі окремо. WD SwinV2/MOAT: 0.35 у демо автора (SmilingWolf), SwinV2 беремо 0.30 для повнішого результату;
+  // EVA02 Large v3 краще відкалібрована, тож їй вистачає 0.15; ML-Danbooru видає впевненість інакше (завищену), тож поріг високий: 0.70 у демо автора
   var MODELS = [
-    { key: 'eva02', name: 'WD EVA02 Large v3', size: '~1.2 ГБ', rec: 0.4, range: [0.35, 0.5], tag: 'найточніша', short: 'Найпотужніша та найновіша. Найкраще для деталей.',
+    { key: 'eva02', name: 'WD EVA02 Large v3', size: '~1.2 ГБ', rec: 0.15, range: [0.1, 0.35], tag: 'найточніша', short: 'Найпотужніша та найновіша. Найкраще для деталей.',
       desc: 'Найпотужніша й найновіша. Найкраще впізнає дрібні деталі, одяг, аксесуари. Повільніша, першого разу довго вантажиться, займає ~1.2 ГБ відеопам’яті.',
-      advice: 'Рекомендовано 0.40 (0.35–0.50). Модель упевнена в тегах, тому поріг можна трохи підняти: менше сміття. Нижче 0.35 зʼявляються випадкові теги.' },
-    { key: 'swinv2', name: 'WD SwinV2 v3', size: '~450 МБ', rec: 0.35, range: [0.3, 0.45], tag: 'Рекомендовано', badge: true, short: 'Майже така ж точна, як велика, але в рази легша й швидша.',
+      advice: 'За замовчуванням 0.15 (0.10–0.35): модель добре відкалібрована, тож навіть низький поріг дає мало сміття і більше дрібних деталей. Багато зайвого: підніми до 0.25–0.35.' },
+    { key: 'swinv2', name: 'WD SwinV2 v3', size: '~450 МБ', rec: 0.3, range: [0.25, 0.45], tag: 'Рекомендовано', badge: true, short: 'Майже така ж точна, як велика, але в рази легша й швидша.',
       desc: 'Майже така ж точна, як велика, але в рази легша й швидша. Найкращий вибір на кожен день.',
-      advice: 'Рекомендовано 0.35 (0.30–0.45): стандартне значення демо автора моделі. Більше тегів: опусти до 0.30, чистіше: підніми до 0.45.' },
+      advice: 'За замовчуванням 0.30 (0.25–0.45); демо автора моделі ставить 0.35. Більше тегів: опусти до 0.25, чистіше: підніми до 0.45.' },
     { key: 'moat', name: 'WD14 MOAT v2', size: '~330 МБ', rec: 0.35, range: [0.3, 0.45], tag: 'легка, старіша', short: 'Старіша модель (2022 р.), добре працює з версіями v1/v2.',
       desc: 'Старіша модель (дані 2022 року), але найкраща серед версій v1/v2. Легка, не знає новіших тегів.',
-      advice: 'Рекомендовано 0.35 (0.30–0.45), як і для всіх WD. Якщо видає забагато зайвого, піднімай до 0.45.' },
+      advice: 'За замовчуванням 0.35 (0.30–0.45): стандартне значення демо автора для моделей WD14. Якщо видає забагато зайвого, піднімай до 0.45.' },
     { key: 'tresnet', name: 'ML-Danbooru TResNet-D', size: '~100–150 МБ', rec: 0.7, range: [0.6, 0.8], tag: 'найшвидша', short: 'Найшвидша та найлегша. Ідеальна для слабких ПК.',
       desc: 'Найстаріша й найлегша: навчена на даних 2021–22 років. Багато шуму, для швидкої перевірки або слабкого ПК.',
-      advice: 'Рекомендовано 0.70 (0.60–0.80): ця модель дає завищену впевненість, тому поріг потрібен високий. Нижче 0.60 буде купа сміття.' }
+      advice: 'За замовчуванням 0.70 (0.60–0.80): так у демо автора. Ця модель дає завищену впевненість, тому поріг потрібен високий. Нижче 0.60 буде купа сміття.' }
   ];
-  var DEF = { model: 'swinv2', threshold: 0.35, banned: true, banList: null, sort: 'conf', weights: false, escape: false };
   function modelBy(k) { return MODELS.filter(function (m) { return m.key === k; })[0] || MODELS[1]; }
+  var DEF = { model: 'swinv2', threshold: modelBy('swinv2').rec, thrUser: false, banned: true, banList: null, sort: 'conf', weights: false, escape: false };
+  // Поріг і вибір моделі. thrUser: true, коли користувач сам змінив поріг (повзунок, поле, відкритий запис історії). Тоді його значення лишається при зміні моделі;
+  // інакше поріг завжди стандартний для вибраної моделі. «↺» повертає стандартний і скидає thrUser. Чисті функції (тестуються в Node).
+  var OLD_REC = { eva02: 0.4, swinv2: 0.35, moat: 0.35, tresnet: 0.7 };   // стандартні пороги до появи окремих значень для кожної моделі
+  function thrUserOf(v, key) { return Math.abs(v - modelBy(key).rec) > 0.001; }
+  function thrOnSwitch(o, key) { return o.thrUser ? o.threshold : modelBy(key).rec; }
+  function thrLoad(s) {   // збережені налаштування → { threshold, thrUser }; записи без thrUser: збігається зі старим стандартним — користувач його не чіпав
+    var v = parseFloat(s && s.threshold), key = modelBy(s && s.model).key;
+    if (!(v >= 0.05 && v <= 0.95)) return { threshold: modelBy(key).rec, thrUser: false };
+    var user = typeof (s && s.thrUser) === 'boolean' ? s.thrUser : !(OLD_REC[key] != null && Math.abs(v - OLD_REC[key]) < 0.001);
+    return user ? { threshold: v, thrUser: true } : { threshold: modelBy(key).rec, thrUser: false };
+  }
 
   // Результат → список тегів за налаштуваннями (чиста функція; тестується в Node): [{ tag, conf, text }], text — як тег піде в промпт
   function items(raw, o) {
@@ -47,7 +59,7 @@
   function histClean(v) {   // що прочитали з localStorage → лише справні записи
     return (Array.isArray(v) ? v : []).filter(function (e) { return e && typeof e.id === 'string' && Array.isArray(e.tags) && typeof e.text === 'string' && e.ts > 0; }).slice(0, HIST_MAX);
   }
-  function histTags(raw) { return (raw || []).filter(function (x) { return x && x[1] >= 0.2; }).map(function (x) { return [String(x[0]), Math.round(x[1] * 1000) / 1000]; }); }   // для збереження: нижче 0.2 воркер усе одно не віддає
+  function histTags(raw) { return (raw || []).filter(function (x) { return x && x[1] >= 0.05; }).map(function (x) { return [String(x[0]), Math.round(x[1] * 1000) / 1000]; }); }   // для збереження: нижче 0.05 воркер усе одно не віддає, а поріг моделі може бути й 0.15
   // Де показати підказку біля значка: a — прямокутник значка, size — {w, h} підказки, vw/vh — розмір вікна. Чиста функція (тестується в Node).
   // Підказка по центру під значком, але не ближче gap до краю екрана; не влізла знизу, а зверху місця більше — показується над значком;
   // стрілка (ax) завжди дивиться на значок. Повертає { left, top, up, ax } у координатах вікна (position: fixed).
@@ -59,9 +71,10 @@
     top = Math.max(m, Math.min(top, vh - m - h));
     return { left: left, top: top, up: up, ax: Math.max(16, Math.min(cx - left, w - 16)) };
   }
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { MODELS: MODELS, popPos: popPos, build: build, items: items, plural: plural, histAdd: histAdd, histClean: histClean, histTags: histTags }; return; }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { MODELS: MODELS, popPos: popPos, build: build, items: items, plural: plural, histAdd: histAdd, histClean: histClean, histTags: histTags, thrUserOf: thrUserOf, thrOnSwitch: thrOnSwitch, thrLoad: thrLoad, DEF: DEF }; return; }
 
   var host, S, raw = null, lastPing = null, srcId = '', busy = false, shown = [], expanded = false, hist = [], curHist = '', loadT = 0, loadAt = 0, loadTitle = '', loadSub = '';
+  function setThr(v, key) { S.threshold = v; S.thrUser = thrUserOf(v, key || S.model); }
   function save() { try { localStorage.setItem('sd_tag', JSON.stringify(S)); } catch (e) { /* не критично */ } }
   function tick(id, fn, done, fail) {   // опитування статусу задачі
     var t = setInterval(function () {
@@ -98,11 +111,11 @@
     var box = $('tgModels'); box.textContent = '';
     MODELS.forEach(function (m) {
       var c = el('label', 'tg-model'); c.id = 'tgM_' + m.key; var r = el('input'); r.type = 'radio'; r.name = 'tgModel'; r.value = m.key; r.checked = S.model === m.key;
-      r.addEventListener('change', function () { S.model = m.key; S.threshold = m.rec; save(); sync(); renderStatus(); });
+      r.addEventListener('change', function () { S.threshold = thrOnSwitch(S, m.key); S.model = m.key; save(); sync(); renderStatus(); });
       var h = el('div', 'tg-mh'); h.appendChild(el('b', null, m.name)); h.appendChild(el('span', 'tg-sz', '· ' + m.size));
       var na = el('span', 'chip tg-na', 'файлів на ПК ще нема'); na.title = 'Докачаються з Hugging Face при першому запуску'; na.hidden = true; h.appendChild(na); var ld = el('span', 'chip tg-loaded', '● у GPU'); ld.hidden = true; h.appendChild(ld);
       h.appendChild(el('span', m.badge ? 'tg-badge' : 'tg-tagc', m.tag));
-      c.appendChild(r); var b = el('div', 'tg-mb'); b.appendChild(h); var d = el('p', 'hint', m.short); d.title = m.desc; b.appendChild(d); c.appendChild(b); box.appendChild(c);
+      c.appendChild(r); var b = el('div', 'tg-mb'); b.appendChild(h); var d = el('p', 'hint', m.short); d.title = m.desc; b.appendChild(d); var dt = el('p', 'hint tg-mthr', 'Поріг за замовчуванням: '); dt.appendChild(el('b', null, m.rec.toFixed(2))); b.appendChild(dt); c.appendChild(b); box.appendChild(c);
     });
   }
 
@@ -130,7 +143,7 @@
 
   function sync() {   // елементи керування ← S; опис вибраної моделі
     var m = modelBy(S.model); $('tgThr').value = S.threshold; $('tgThrN').value = S.threshold.toFixed(2);
-    $('tgAdvice').textContent = m.advice + (Math.abs(S.threshold - m.rec) > 0.001 ? '' : ' (зараз виставлено рекомендоване)');
+    $('tgAdvice').textContent = m.advice + (Math.abs(S.threshold - m.rec) > 0.001 ? ' Зараз ' + S.threshold.toFixed(2) + ': змінено вручну.' : ' (зараз виставлено значення за замовчуванням)');
     $('tgBanned').checked = S.banned; $('tgSort').value = S.sort; $('tgWeights').checked = S.weights; $('tgEscape').checked = S.escape;
     $('tgBanBox').classList.toggle('off', !S.banned);
     document.querySelectorAll('input[name=tgModel]').forEach(function (r) { r.checked = r.value === S.model; });
@@ -199,12 +212,12 @@
   // Історія розборів: кожен успішний розбір лишається в браузері (мініатюра, час, модель, поріг, теги), його можна відкрити, скопіювати, додати в промпт або повторити
   function fmtTime(ts) { try { return new Date(ts).toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
   function openHist(e) {
-    if (busy) return; S.model = modelBy(e.model).key; S.threshold = e.thr; save(); raw = { tags: e.tags, rating: e.rating || [] }; curHist = e.id; expanded = false;
+    if (busy) return; S.model = modelBy(e.model).key; setThr(e.thr); save(); raw = { tags: e.tags, rating: e.rating || [] }; curHist = e.id; expanded = false;
     try { localStorage.setItem('sd_tagraw', JSON.stringify(raw)); } catch (x) { /* не критично */ } sync(); drawHist(); msg('Відкрито розбір від ' + fmtTime(e.ts) + ': ' + modelBy(e.model).name + ', поріг ' + e.thr.toFixed(2) + '.');
     $('tgOutT').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   function rerunHist(e) {
-    if (busy) return; S.model = modelBy(e.model).key; S.threshold = e.thr; save(); sync(); renderStatus(); choose(e.srcId, host.imgUrl({ id: e.srcId })); run(e.thumb);
+    if (busy) return; S.model = modelBy(e.model).key; setThr(e.thr); save(); sync(); renderStatus(); choose(e.srcId, host.imgUrl({ id: e.srcId })); run(e.thumb);
   }
   function delHist(e) { hist = hist.filter(function (x) { return x.id !== e.id; }); if (curHist === e.id) curHist = ''; saveHist(); drawHist(); }
   function hbtn(cls, label, icon, fn, dis) {
@@ -303,13 +316,14 @@
     init: function (h) {
       host = h; S = Object.assign({}, DEF); try { Object.assign(S, JSON.parse(localStorage.getItem('sd_tag') || '{}')); } catch (e) { /* не критично */ }
       if (!MODELS.some(function (m) { return m.key === S.model; })) S.model = DEF.model;
+      Object.assign(S, thrLoad(S));
       if (!Array.isArray(S.banList) || S.banList.some(function (t) { return typeof t !== 'string'; })) S.banList = null;
       renderModels(); drawBan();
       $('tgBanAdd').addEventListener('click', addBan); $('tgBanIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addBan(); } });
       $('tgBanReset').addEventListener('click', function () { setBan(window.SDBanned.LIST.slice()); host.toast('Повернуто стандартний список (' + window.SDBanned.LIST.length + ')'); });
-      $('tgThr').addEventListener('input', function () { S.threshold = +this.value; save(); sync(); });
-      $('tgThrN').addEventListener('change', function () { var v = parseFloat(String(this.value).replace(',', '.')); if (isNaN(v)) v = S.threshold; S.threshold = Math.round(Math.min(0.95, Math.max(0.05, v)) * 100) / 100; save(); sync(); });
-      $('tgThrRec').addEventListener('click', function () { S.threshold = modelBy(S.model).rec; save(); sync(); });
+      $('tgThr').addEventListener('input', function () { setThr(+this.value); save(); sync(); });
+      $('tgThrN').addEventListener('change', function () { var v = parseFloat(String(this.value).replace(',', '.')); if (isNaN(v)) v = S.threshold; setThr(Math.round(Math.min(0.95, Math.max(0.05, v)) * 100) / 100); save(); sync(); });
+      $('tgThrRec').addEventListener('click', function () { setThr(modelBy(S.model).rec); save(); sync(); });
       $('tgBanned').addEventListener('change', function () { S.banned = this.checked; save(); sync(); });
       $('tgSort').addEventListener('change', function () { S.sort = this.value; save(); sync(); });
       $('tgWeights').addEventListener('change', function () { S.weights = this.checked; save(); sync(); });

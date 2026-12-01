@@ -10,7 +10,7 @@
 import base64, hashlib, io, json, os, re, shutil, socket, subprocess, sys, textwrap, threading, time, urllib.request, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-WORKER_VERSION = 3   # ПІДНІМАЙ на 1 при кожній зміні воркера: за цим числом воркери на ПК розуміють, що з'явилась новіша версія
+WORKER_VERSION = 4   # ПІДНІМАЙ на 1 при кожній зміні воркера: за цим числом воркери на ПК розуміють, що з'явилась новіша версія
 RESTART_CODE = 75    # код виходу «оновився, перезапусти мене» (його ловить супервізор нижче)
 LOCKED_CODE = 3      # код виходу «у цій папці вже працює інший воркер»: супервізор його не перезапускає й не відкочує оновлення
 UPDATE_SOURCES = [   # першим іде GitHub (завжди свіжий main), pages.dev — запасний; бере те, де WORKER_VERSION більший
@@ -21,8 +21,13 @@ cfg = {
     "site": "https://zbyrai.pages.dev", "token": "", "forge": "http://127.0.0.1:7860", "poll": 4,
     # самооновлення: перевіряти при запуску й раз на update_every хвилин
     "auto_update": True, "update_every": 30,
+    # чекати, поки Forge закінчить РУЧНУ генерацію у своєму вікні, перш ніж брати розбір тегером (false — не чекати ніколи)
+    "wait_forge": True,
     # тегер: вивантажувати моделі з відеопам'яті перед генерацією й після стількох хвилин без тегування (0 — не вивантажувати за простою)
     "tagger_idle_min": 5,
+    # тегер не має «вішати» воркер: розбір довший за tagger_timeout с завершується помилкою; якщо тегер не завершив роботу за tagger_kill с, воркер перезапускається;
+    # пошук файлів моделі на диску не довший за tagger_search_s с, очікування докачки моделі не довше за tagger_dl_wait с
+    "tagger_timeout": 180, "tagger_kill": 600, "tagger_search_s": 60, "tagger_dl_wait": 90,
     # налаштування генерації за замовчуванням (модель anima_turbo); кожне можна змінити в worker.json
     "steps": 8, "cfg": 1.4, "shift": 3, "sampler": "Euler a", "scheduler": "Beta",
     # Hires. fix (апскейл): множник приходить із сайту
@@ -150,24 +155,37 @@ class Cancelled(Exception):
 # поки виконується інша, а коли Forge зайнятий чужою ручною генерацією, не віддає й розбір (forge_busy). Задача, що чекає, на сайті «У черзі».
 GPU_LOCK = threading.Lock()
 WORKER_ID = hashlib.sha1((socket.gethostname() + "|" + HERE).encode("utf-8", "replace")).hexdigest()[:16]   # той самий ПК+папка = той самий id: сайт скидає покинуту задачу після перезапуску
-FORGE_BUSY = {"since": 0.0}
-FORGE_BUSY_MAX = 20 * 60   # якщо Forge «зайнятий» без перерви довше за стільки секунд, вважаємо, що стан завис, і не блокуємо розбір
+FORGE_BUSY = {"sig": None, "changed": 0.0, "since": 0.0}
+FORGE_STALE = 15           # стан Forge «зайнятий», але нічого не змінюється стільки секунд: це залишок стану, а не робота (справжня генерація міняє крок щосекунди)
+FORGE_BUSY_MAX = 3 * 60    # і в будь-якому разі не чекаємо Forge довше за це без перерви
 
 
 def forge_busy():
     """Чи Forge зараз зайнятий не нашою роботою (власник ПК генерує вручну у вікні Forge). Воркер питає це, лише коли сам вільний,
-    тож будь-яка робота Forge чужа. Forge недоступний або мовчить — не зайнятий. Завислий стан довший за FORGE_BUSY_MAX с ігнорується."""
+    тож будь-яка робота Forge чужа. Запобіжники від вічного очікування: Forge недоступний або мовчить, "wait_forge": false у worker.json,
+    стан «зайнятий» без жодної зміни довше за FORGE_STALE с (завис), безперервна зайнятість довше за FORGE_BUSY_MAX с: тоді не зайнятий."""
+    def idle():
+        FORGE_BUSY.update(sig=None, changed=0.0, since=0.0)
+        return False
+    if not cfg.get("wait_forge", True):
+        return False
     try:
-        st = (call(cfg["forge"] + "/sdapi/v1/progress?skip_current_image=true", timeout=3) or {}).get("state") or {}
+        d = call(cfg["forge"] + "/sdapi/v1/progress?skip_current_image=true", timeout=3) or {}
+        st = d.get("state") or {}
     except Exception:
-        FORGE_BUSY["since"] = 0.0
-        return False
+        return idle()
     if not (st.get("job") or st.get("job_count")):
-        FORGE_BUSY["since"] = 0.0
-        return False
+        return idle()
     now = time.time()
+    try:
+        prog = round(float(d.get("progress") or 0), 3)
+    except (TypeError, ValueError):
+        prog = 0
+    sig = (st.get("job"), st.get("job_count"), st.get("job_no"), st.get("sampling_step"), st.get("job_timestamp"), prog)
+    if sig != FORGE_BUSY["sig"]:
+        FORGE_BUSY["sig"] = sig; FORGE_BUSY["changed"] = now
     FORGE_BUSY["since"] = FORGE_BUSY["since"] or now
-    return now - FORGE_BUSY["since"] < FORGE_BUSY_MAX
+    return now - FORGE_BUSY["changed"] < FORGE_STALE and now - FORGE_BUSY["since"] < FORGE_BUSY_MAX
 
 
 INSTANCE = {"fh": None}
@@ -194,7 +212,32 @@ def acquire_instance_lock(folder=None):
 def poll_next():
     """Спитати сайт про наступну задачу. wid: сайт скидає покинуту задачу цього воркера після перезапуску; forgeBusy: поки Forge зайнятий
     чужою ручною генерацією, сайт не віддає розбір (він чекає в черзі). Нову задачу сайт не віддасть, поки виконується інша (навіть на іншому воркері)."""
-    return call(cfg["site"] + "/api/sd/next", {"wid": WORKER_ID, "forgeBusy": forge_busy()}, cfg["token"])
+    busy = forge_busy()
+    nx = call(cfg["site"] + "/api/sd/next", {"wid": WORKER_ID, "forgeBusy": busy}, cfg["token"])
+    wait_note(nx.get("wait") if not nx.get("job") else None, busy)
+    return nx
+
+
+WAIT = {"msg": "", "at": 0.0}
+
+
+def wait_note(wait, busy, now=None):
+    """Коли на сайті є задачі в черзі, а воркер їх не отримує, пише у вікні чому (при зміні причини й не частіше за раз на 2 хв).
+    Так «стоїть без діла» завжди має пояснення. Без задач у черзі або коли задачу віддано — мовчить і скидає стан."""
+    now = time.time() if now is None else now
+    q = int((wait or {}).get("queued") or 0)
+    if not q:
+        WAIT.update(msg="", at=0.0); return ""
+    if (wait or {}).get("running"):
+        msg = "У черзі задач: %d. Сайт вважає, що на ПК ще виконується інша задача; якщо воркер її не веде, вона скинеться сама (до 10 хв)" % q
+    elif busy:
+        msg = "У черзі задач: %d. Чекаю: Forge зайнятий ручною генерацією, розбір почнеться, щойно він звільниться (вимкнути очікування: \"wait_forge\": false у worker.json)" % q
+    else:
+        msg = "У черзі задач: %d, але сайт їх не віддає. Якщо так триває, перезапусти воркер" % q
+    if msg != WAIT["msg"] or now - WAIT["at"] >= 120:
+        log(msg, "yellow", "… ")
+        WAIT.update(msg=msg, at=now)
+    return msg
 
 
 # Поточна задача воркера (він робить по одній): її id, чи скасована, чи зараз іде її запит у Forge й коли цей запит почався
@@ -408,12 +451,17 @@ def tag_roots():
     return out
 
 
-def tag_search(key, roots=None):
-    """Шукає готові файли моделі на диску: (шляхи, звідки) або None. Підходить і кеш Hugging Face (models--org--repo/snapshots/хеш/), і папки розширення Tagger."""
+def tag_search(key, roots=None, limit=None):
+    """Шукає готові файли моделі на диску: (шляхи, звідки) або None. Підходить і кеш Hugging Face (models--org--repo/snapshots/хеш/), і папки розширення Tagger.
+    Пошук не довший за limit секунд ("tagger_search_s", 60 за замовчуванням): повільний або мережевий диск не має тримати воркер."""
     repo, kind, names = TAG_REPOS[key]
     want = norm_name(TAG_FOLDER[key]); want_repo = norm_name(repo.replace("/", "--"))
+    end = time.time() + float(limit if limit is not None else cfg.get("tagger_search_s") or 60)
     for root in (roots if roots is not None else tag_roots()):
         for dp, dn, fn in os.walk(root, followlinks=True):
+            if time.time() > end:
+                log("Тегер: пошук файлів моделі %s перервано через %d с (повільний диск?). Додай папку з моделлю в \"tagger_search\" у worker.json" % (key, float(limit if limit is not None else cfg.get("tagger_search_s") or 60)), "yellow", "⚠ ")
+                return None
             if dp[len(root):].count(os.sep) >= 7:
                 dn[:] = []; continue
             if not all(n in fn for n in names):
@@ -482,7 +530,8 @@ def tag_download(key):
 
 
 def tag_ensure(key):
-    """Повертає шляхи до файлів моделі; якщо їх нема — качає з Hugging Face (чекає до 8 хв, потім просить повторити)."""
+    """Повертає шляхи до файлів моделі; якщо їх нема — качає з Hugging Face у фоні. Чекає не довше "tagger_dl_wait" с (90 за замовчуванням): далі
+    задача завершується підказкою повторити, а скачування триває само (раніше воркер до 8 хв стояв і не брав інших задач)."""
     TAGGER["miss"].pop(key, None)   # перед докачуванням шукаємо ще раз без кешу промахів
     p = tag_files(key)
     if p:
@@ -491,8 +540,9 @@ def tag_ensure(key):
     if not (th and th.is_alive()):
         TAGGER["thread"] = threading.Thread(target=tag_download, args=(key,), daemon=True); TAGGER["thread"].start()
     t0 = time.time()
-    while TAGGER["thread"].is_alive() and time.time() - t0 < 480:
-        time.sleep(2)
+    wait = float(cfg.get("tagger_dl_wait") or 90)
+    while TAGGER["thread"].is_alive() and time.time() - t0 < wait:
+        time.sleep(1)
     p = tag_files(key)
     if p:
         return p
@@ -526,16 +576,38 @@ def tag_unload(why=""):
     return True
 
 
+def tag_providers(avail):
+    """Списки провайдерів onnxruntime від кращого до запасного. CUDA: пошук алгоритмів згорток не «вичерпний» (EXHAUSTIVE, типово), а евристичний:
+    на згорткових моделях на кшталт ML-Danbooru TResNet-D перший запуск із вичерпним пошуком міг тривати хвилинами, і воркер «зависав»."""
+    cpu = "CPUExecutionProvider"
+    out = []
+    if "CUDAExecutionProvider" in avail:
+        out.append([("CUDAExecutionProvider", {"cudnn_conv_algo_search": "HEURISTIC"}), cpu])
+        out.append(["CUDAExecutionProvider", cpu])
+    out.append([cpu])
+    return out
+
+
+def prov_name(prov):
+    """Коротка назва першого провайдера зі списку (CUDA / CPU) для повідомлень у вікні."""
+    first = prov[0][0] if isinstance(prov[0], tuple) else prov[0]
+    return first.replace("ExecutionProvider", "")
+
+
 def tag_session(key):
     TAGGER["used"] = time.time()
     if key in TAGGER["sess"]:
         return TAGGER["sess"][key]
     ort = ort_module(); mp, tp = tag_ensure(key); repo, kind, names = TAG_REPOS[key]
-    prov = [x for x in ("CUDAExecutionProvider", "CPUExecutionProvider") if x in ort.get_available_providers()] or ["CPUExecutionProvider"]
-    try:
-        sess = ort.InferenceSession(mp, providers=prov)
-    except Exception:
-        sess = ort.InferenceSession(mp, providers=["CPUExecutionProvider"])
+    sess = None
+    for prov in tag_providers(ort.get_available_providers()):   # від кращих налаштувань до простого CPU: збій одного варіанта не ламає розбір
+        try:
+            log("Тегер: створюю сесію моделі %s (%s)…" % (key, prov_name(prov)), "dim", "· ")
+            sess = ort.InferenceSession(mp, providers=prov); break
+        except Exception as e:
+            log("Тегер: %s не вдалося (%s)" % (prov_name(prov), short(e, 100)), "yellow", "⚠ ")
+    if sess is None:
+        raise RuntimeError("onnxruntime не зміг відкрити модель " + key)
     if kind == "wd":
         import csv
         with open(tp, encoding="utf-8") as f:
@@ -599,6 +671,68 @@ def run_tagctl(p):
     return {"kind": "tagctl", "action": "load", "model": p["model"], "name": TAG_FOLDER[p["model"]]}
 
 
+class TagTimeout(Exception):
+    """Робота тегера триває надто довго (перший запуск моделі на цій відеокарті): задача завершується з помилкою, а воркер не зависає."""
+
+
+TAG_JOB = {"thread": None, "t0": 0.0, "warned": 0.0}
+
+
+def tag_work(fn, p, soft=None, tick=15.0):
+    """Виконує розбір / завантаження моделі тегера в окремому потоці й чекає не довше soft секунд ("tagger_timeout" у worker.json, 180 за замовчуванням).
+    Поки чекає, раз на tick секунд пише у вікні, що робота триває (мовчання виглядало як зависання). Не вклався: TagTimeout, а потік доробляє у фоні
+    (його не можна обірвати). Поки він живий, воркер не бере нових задач (tag_background_busy), а якщо він не закінчився за "tagger_kill" секунд, воркер
+    сам перезапускається, щоб звільнити відеокарту."""
+    soft = float(soft if soft is not None else cfg.get("tagger_timeout") or 180)
+    box = {}
+
+    def target():
+        try:
+            box["r"] = fn(p)
+        except BaseException as e:   # навіть SystemExit/KeyboardInterrupt у потоці не мають вбити воркер мовчки
+            box["e"] = e
+    th = threading.Thread(target=target, daemon=True); th.start()
+    t0 = last = time.time()
+    while th.is_alive():
+        th.join(min(1.0, tick))
+        now = time.time()
+        if th.is_alive() and now - t0 >= soft:
+            TAG_JOB.update(thread=th, t0=t0, warned=0.0)
+            raise TagTimeout("Тегер не відповів за %d с: ймовірно, перший запуск цієї моделі на відеокарті (підготовка CUDA) триває довго. Воркер доробляє це у фоні й не бере нових задач, поки не закінчить; повтори за кілька хвилин або обери іншу модель" % soft)
+        if th.is_alive() and now - last >= tick:
+            last = now; log("Тегер: працює вже %d с…" % (now - t0), "dim", "· ")
+    if "e" in box:
+        raise box["e"]
+    return box["r"]
+
+
+def tag_background_busy(now=None):
+    """True, поки потік тегера, що не вклався в час, ще працює: нові задачі не беремо (відеокарта зайнята). Якщо він висить довше за "tagger_kill" с,
+    воркер перезапускається. Викликається з головного циклу перед опитуванням сайту."""
+    th = TAG_JOB["thread"]
+    if not th:
+        return False
+    now = time.time() if now is None else now
+    if not th.is_alive():
+        TAG_JOB.update(thread=None); log("Тегер: фонова робота завершилась, беру задачі далі", "green", "● ")
+        return False
+    age = now - TAG_JOB["t0"]
+    if age >= float(cfg.get("tagger_kill") or 600):
+        hard_restart("Тегер завис більш ніж на %d хв: перезапускаю воркер, щоб звільнити відеокарту" % (age // 60))
+    if now - TAG_JOB["warned"] >= 60:
+        TAG_JOB["warned"] = now; log("Тегер ще працює у фоні (%d с): нових задач не беру, поки він не закінчить" % age, "yellow", "… ")
+    return True
+
+
+def hard_restart(why):
+    """Аварійний перезапуск: під супервізором код RESTART_CODE (він одразу запустить воркер знову), інакше воркер просто завершується."""
+    log(why, "red", "✖ ")
+    try:
+        sys.stdout.flush()
+    finally:
+        os._exit(RESTART_CODE if os.environ.get("SD_WORKER_CHILD") == "1" else 1)
+
+
 def handle_aux(job):
     """Службові задачі без картинки: розбір на теги (tag) і керування моделлю тегера (tagctl)."""
     p = job["params"]; t0 = time.time()
@@ -607,7 +741,7 @@ def handle_aux(job):
     detail("Модель", "%s%s" % (p.get("model", "—"), ("  ·  поріг %s" % p["threshold"]) if p.get("threshold") else ""))
     try:
         with GPU_LOCK:   # одна важка задача на відеокарті: генерація чекає, поки це скінчиться
-            data = run_tag(p) if p.get("kind") == "tag" else run_tagctl(p)
+            data = tag_work(run_tag if p.get("kind") == "tag" else run_tagctl, p)
         log("Готово за %d с%s" % (time.time() - t0, ("  ·  тегів: %d" % len(data["tags"])) if data.get("tags") is not None else ""), "green", "✔ ")
         out = {"id": job["id"], "data": data}
     except Exception as e:
@@ -1139,7 +1273,8 @@ def main():
         auto_update()
     log("Воркер запущено (Ctrl+C щоб зупинити)", "green", "● ")
     detail("Версія", "%d%s" % (WORKER_VERSION, "  ·  самооновлення раз на %s хв" % cfg["update_every"] if updating else "  ·  самооновлення вимкнено"))
-    detail("Черга", "одна важка задача за раз: генерація й розбір тегером не йдуть разом, друга чекає", "dim", wrap=False)
+    detail("Тегер", "розбір не довший за %s с (потім помилка, а не зависання); якщо тегер завис на %s с, воркер перезапускається" % (cfg.get("tagger_timeout") or 180, cfg.get("tagger_kill") or 600), "dim", wrap=False)
+    detail("Черга", "одна важка задача за раз: генерація й розбір тегером не йдуть разом, друга чекає" + ("" if cfg.get("wait_forge", True) else "  ·  ручну генерацію у Forge не чекаю"), "dim", wrap=False)
     detail("Сайт", cfg["site"]); detail("Forge", cfg["forge"])
     d = forge_outdir()
     detail("Збереження", (d or "(не вдалося дізнатися; перевір, що Forge запущений з --api)") + ("" if cfg["forge_save"] else "  [вимкнено]"))
@@ -1161,6 +1296,12 @@ def main():
     next_update = time.time() + cfg["update_every"] * 60
     while True:
         sync_loras()
+        if tag_background_busy():   # тегер ще доробляє у фоні довгий перший запуск: відеокарта зайнята, нових задач не беремо (сайту лише даємо знати, що ПК живий)
+            try:
+                call(cfg["site"] + "/api/sd/next", {"wid": WORKER_ID, "hold": True}, cfg["token"])
+            except Exception:
+                pass
+            time.sleep(cfg["poll"]); continue
         try:
             nx = poll_next()
             job = nx.get("job")

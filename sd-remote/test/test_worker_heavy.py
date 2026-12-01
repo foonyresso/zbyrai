@@ -77,10 +77,10 @@ def progress(state):
 
 class ForgeBusy(unittest.TestCase):
     def setUp(self):
-        self.saved = (w.call, dict(w.FORGE_BUSY)); w.FORGE_BUSY["since"] = 0.0
+        self.saved = (w.call, dict(w.FORGE_BUSY), dict(w.cfg)); w.FORGE_BUSY.update(sig=None, changed=0.0, since=0.0)
 
     def tearDown(self):
-        w.call = self.saved[0]; w.FORGE_BUSY.clear(); w.FORGE_BUSY.update(self.saved[1])
+        w.call = self.saved[0]; w.FORGE_BUSY.clear(); w.FORGE_BUSY.update(self.saved[1]); w.cfg.clear(); w.cfg.update(self.saved[2])
 
     def test_idle_and_busy(self):
         w.call = progress({"job": "", "job_count": 0}); self.assertFalse(w.forge_busy())
@@ -88,6 +88,7 @@ class ForgeBusy(unittest.TestCase):
         w.call = progress({"job": "", "job_count": 2}); self.assertTrue(w.forge_busy())
         w.call = progress({"job": "", "job_count": 0}); self.assertFalse(w.forge_busy())
         self.assertEqual(w.FORGE_BUSY["since"], 0.0)   # відлік зайнятості скинуто
+        self.assertIsNone(w.FORGE_BUSY["sig"])
 
     def test_forge_down_or_odd_answer_is_not_busy(self):
         def down(*a, **k): raise OSError("refused")
@@ -95,10 +96,34 @@ class ForgeBusy(unittest.TestCase):
         w.call = lambda *a, **k: None; self.assertFalse(w.forge_busy())
         w.call = lambda *a, **k: {"progress": 0}; self.assertFalse(w.forge_busy())
 
-    def test_stuck_state_does_not_block_forever(self):
-        w.call = progress({"job": "x", "job_count": 1})
+    def test_busy_for_too_long_does_not_block_forever(self):
+        step = [0]
+        def moving(url, payload=None, token=None, timeout=30):   # Forge справді малює: крок міняється
+            step[0] += 1; return {"progress": 0.5, "state": {"job": "x", "job_count": 1, "sampling_step": step[0]}}
+        w.call = moving
         self.assertTrue(w.forge_busy())
-        w.FORGE_BUSY["since"] = time.time() - w.FORGE_BUSY_MAX - 5   # «зайнятий» без перерви надто довго: стан завис
+        w.FORGE_BUSY["since"] = time.time() - w.FORGE_BUSY_MAX - 5   # «зайнятий» без перерви надто довго: не чекаємо далі
+        self.assertFalse(w.forge_busy())
+
+    def test_frozen_busy_state_is_not_work(self):
+        """Залишок стану Forge (job_count > 0, але нічого не міняється) не має вічно блокувати розбір: так сайт «зависав» у черзі."""
+        w.call = progress({"job": "x", "job_count": 1, "sampling_step": 7, "job_timestamp": "20260101000000"})
+        self.assertTrue(w.forge_busy())                                   # перший раз: ще не знаємо, чи це робота
+        w.FORGE_BUSY["changed"] = time.time() - w.FORGE_STALE - 1
+        self.assertFalse(w.forge_busy())                                  # стоїть на місці довше за FORGE_STALE: це не робота
+        self.assertFalse(w.forge_busy())
+
+    def test_changing_state_keeps_waiting(self):
+        n = [0]
+        def moving(url, payload=None, token=None, timeout=30):
+            n[0] += 1; return {"progress": n[0] / 100, "state": {"job": "x", "job_count": 1, "sampling_step": n[0]}}
+        w.call = moving
+        for _ in range(5):
+            w.FORGE_BUSY["changed"] = time.time() - w.FORGE_STALE + 5     # поки стан міняється, «changed» щоразу свіжий
+            self.assertTrue(w.forge_busy())
+
+    def test_wait_forge_can_be_switched_off(self):
+        w.call = progress({"job": "x", "job_count": 1}); w.cfg["wait_forge"] = False
         self.assertFalse(w.forge_busy())
 
 
@@ -117,8 +142,48 @@ class PollNext(unittest.TestCase):
         self.assertEqual(sent[0][1], {"wid": w.WORKER_ID, "forgeBusy": True})
         self.assertEqual(sent[1][1], {"wid": w.WORKER_ID, "forgeBusy": False})
 
+    def test_poll_next_explains_waiting(self):
+        saved = (w.call, w.forge_busy); w.WAIT.update(msg="", at=0.0); out = io.StringIO()
+        w.call = lambda url, payload=None, token=None, timeout=30: {"job": None, "wait": {"queued": 2, "running": 0}}
+        w.forge_busy = lambda: True
+        try:
+            with redirect_stdout(out): nx = w.poll_next()
+        finally:
+            w.call, w.forge_busy = saved
+        self.assertIsNone(nx["job"]); self.assertIn("Forge зайнятий", out.getvalue())
+
     def test_worker_id_is_stable_hex(self):
         self.assertRegex(w.WORKER_ID, r"^[0-9a-f]{16}$")   # такий формат приймає сайт
+
+
+class WaitNote(unittest.TestCase):
+    """Коли задачі на сайті є, а воркер їх не отримує, у вікні має бути пояснення, а не тиша."""
+
+    def setUp(self):
+        self.out = io.StringIO(); w.WAIT.update(msg="", at=0.0)
+
+    def note(self, *a, **k):
+        with redirect_stdout(self.out): return w.wait_note(*a, **k)
+
+    def test_silent_without_queue(self):
+        self.assertEqual(self.note({"queued": 0, "running": 0}, False), "")
+        self.assertEqual(self.note(None, True), "")
+        self.assertEqual(self.out.getvalue(), "")
+
+    def test_reasons(self):
+        self.assertIn("виконується інша задача", self.note({"queued": 2, "running": 1}, False))
+        self.assertIn("Forge зайнятий ручною генерацією", self.note({"queued": 1, "running": 0}, True))
+        self.assertIn("не віддає", self.note({"queued": 1, "running": 0}, False))
+        self.assertEqual(self.out.getvalue().count("У черзі задач"), 3)       # причина змінилась: кожна записана
+
+    def test_not_repeated_every_poll(self):
+        for i in range(10): self.note({"queued": 1, "running": 1}, False, now=1000 + i * 4)
+        self.assertEqual(self.out.getvalue().count("У черзі задач"), 1)         # опитування щ4 с не засмічує вікно
+        self.note({"queued": 1, "running": 1}, False, now=1000 + 130)
+        self.assertEqual(self.out.getvalue().count("У черзі задач"), 2)         # нагадування раз на 2 хв
+        self.note({"queued": 0, "running": 0}, False, now=2000)                 # черга розійшлась: стан скинуто
+        self.note({"queued": 1, "running": 1}, False, now=2004)
+        self.assertEqual(self.out.getvalue().count("У черзі задач"), 3)
 
 
 class Instance(unittest.TestCase):

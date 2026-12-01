@@ -8,6 +8,30 @@ test('4 моделі з рекомендованим порогом у межа�
   T.MODELS.forEach(m => { assert.ok(m.rec >= m.range[0] && m.rec <= m.range[1], m.key); assert.ok(m.desc.length > 40 && m.advice.length > 40 && m.size && m.name, m.key); });
   assert.equal(T.MODELS.find(m => m.key === 'tresnet').rec, 0.7);
 });
+test('поріг за замовчуванням окремий для кожної моделі', () => {
+  const rec = k => T.MODELS.find(m => m.key === k).rec;
+  assert.deepEqual([rec('eva02'), rec('swinv2'), rec('moat'), rec('tresnet')], [0.15, 0.3, 0.35, 0.7]);
+  assert.equal(T.DEF.threshold, rec(T.DEF.model)); assert.equal(T.DEF.thrUser, false);
+  T.MODELS.forEach(m => assert.ok(m.advice.includes(m.rec.toFixed(2)), 'порада називає поріг ' + m.key));
+});
+test('перемикання моделі: стандартний поріг переходить у нову модель, свій лишається', () => {
+  assert.equal(T.thrOnSwitch({ threshold: 0.15, thrUser: false }, 'tresnet'), 0.7);   // не чіпав: у нової моделі свій стандартний
+  assert.equal(T.thrOnSwitch({ threshold: 0.7, thrUser: false }, 'eva02'), 0.15);
+  assert.equal(T.thrOnSwitch({ threshold: 0.5, thrUser: true }, 'swinv2'), 0.5);      // змінив сам: не затираємо
+  assert.equal(T.thrUserOf(0.15, 'eva02'), false); assert.equal(T.thrUserOf(0.16, 'eva02'), true);
+  assert.equal(T.thrUserOf(0.3, 'swinv2'), false); assert.equal(T.thrUserOf(0.35, 'swinv2'), true);   // 0.35 — стандартне вже не для swinv2
+});
+test('старі збережені налаштування: нічого не змінював → нові стандартні, змінював → лишається', () => {
+  assert.deepEqual(T.thrLoad({ model: 'eva02', threshold: 0.4 }), { threshold: 0.15, thrUser: false });   // було старе стандартне
+  assert.deepEqual(T.thrLoad({ model: 'swinv2', threshold: 0.35 }), { threshold: 0.3, thrUser: false });
+  assert.deepEqual(T.thrLoad({ model: 'tresnet', threshold: 0.7 }), { threshold: 0.7, thrUser: false });
+  assert.deepEqual(T.thrLoad({ model: 'moat', threshold: 0.5 }), { threshold: 0.5, thrUser: true });      // власне значення
+  assert.deepEqual(T.thrLoad({ model: 'eva02', threshold: 0.4, thrUser: true }), { threshold: 0.4, thrUser: true });   // прапорець поважаємо
+  assert.deepEqual(T.thrLoad({ model: 'eva02', threshold: 0.4, thrUser: false }), { threshold: 0.15, thrUser: false });
+  assert.deepEqual(T.thrLoad({ model: 'moat', threshold: 'abc' }), { threshold: 0.35, thrUser: false });  // зіпсоване → стандартне
+  assert.deepEqual(T.thrLoad({ model: 'moat', threshold: 7 }), { threshold: 0.35, thrUser: false });
+  assert.deepEqual(T.thrLoad({}), { threshold: 0.3, thrUser: false });                                    // нічого не збережено: swinv2
+});
 test('build: поріг, заборонені, сортування', () => {
   assert.equal(T.build(raw, o), '1girl, long hair, smile');
   assert.equal(T.build(raw, Object.assign({}, o, { banned: false })), '1girl, full body, long hair, smile, painting (medium)');
@@ -38,9 +62,9 @@ test('історія: ліміт розміру викидає найстарі�
   assert.ok(JSON.stringify(l).length <= 10000 && l.length >= 2 && l[0].id === 'b9');
   assert.equal(T.histAdd([], mk('z', { thumb: 'x'.repeat(50000) }), 20, 1000).length, 1);
 });
-test('історія: histClean відкидає зіпсовані записи, histTags — теги нижче 0.2', () => {
+test('історія: histClean відкидає зіпсовані записи, histTags — теги нижче 0.05', () => {
   assert.deepEqual(T.histClean(null), []);
   assert.deepEqual(T.histClean([mk('ok'), { id: 1 }, null, { id: 'x', tags: 'no', text: '', ts: 1 }]).map(x => x.id), ['ok']);
-  assert.deepEqual(T.histTags([['a', 0.91234], ['b', 0.1], null]), [['a', 0.912]]);
+  assert.deepEqual(T.histTags([['a', 0.91234], ['b', 0.1], ['c', 0.15], ['d', 0.04], null]), [['a', 0.912], ['b', 0.1], ['c', 0.15]]);
 });
 console.log(failed ? `\n${failed} не пройдено` : '\nУсі перевірки пройдено'); process.exit(failed ? 1 : 0);

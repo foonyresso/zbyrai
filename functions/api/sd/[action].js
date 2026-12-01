@@ -218,28 +218,36 @@ async function image(url, db) {
 
 // Одна важка задача на ПК: поки якась виконується (running, не прострочена), нової воркер не отримує, навіть якщо їх питають двоє воркерів.
 // Так генерація й розбір тегером ніколи не йдуть паралельно на одній відеокарті: друга задача чекає в черзі (status: queued, blocker).
-// Запит воркера: { wid } — стабільний id воркера (ПК + папка); він просить задачу, лише коли сам вільний, тож його «running» покинута (перезапуск, обрив зв'язку).
+// Запит воркера: { wid } — стабільний id воркера (ПК + папка); він просить задачу, лише коли сам вільний.
 // { forgeBusy: true } — Forge зайнятий чужою роботою (ручна генерація у вікні Forge): задачі тегера (kind tag/tagctl) пропускаються, вони чекають.
+// Запобіжники від вічного блокування: покинута задача (воркер перезапустився, обрив зв'язку) скидається, щойно її воркер знову просить задачу;
+// задача без відомого власника (записана до цієї логіки) скидається через ORPHAN_MS; прострочена (jobTimeoutMs) — помилка за таймаутом.
+// { hold: true } — воркер лише подає «живий» сигнал (зайнятий у фоні), задачу не просить.
+// Відповідь, коли задачі нема: wait { queued, running } — воркер пише у своєму вікні, чому задачі в черзі ще не почались.
+const ORPHAN_MS = 60 * 1000;
 async function next(request, db) {
   const b = (await body(request)) || {}, t = now();
   const wid = /^[0-9a-f]{8,32}$/.test(String(b.wid)) ? String(b.wid) : '';
   // «живий» сигнал воркера (запис не частіше ніж раз на 20 с, щоб не витрачати ліміт запису D1)
   await db.prepare("INSERT INTO meta (k,v) VALUES ('alive',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v WHERE meta.v < excluded.v - 20000").bind(t).run();
+  if (b.hold === true) return J({ job: null, wait: null, hold: true, refresh: false });   // воркер зайнятий (тегер доробляє у фоні): лише «я живий», задачу не віддаємо
   await db.prepare("UPDATE jobs SET status='error', error='Таймаут: ПК не відповів', updated=? WHERE status='running' AND updated < ?").bind(t, t - LIMITS.jobTimeoutMs).run();
-  if (wid) {
-    const run = await db.prepare("SELECT v FROM meta WHERE k='run'").first();
-    const [rid, rwid] = run && typeof run.v === 'string' ? run.v.split('|') : [];
-    if (rid && rwid === wid) {
-      await db.prepare("UPDATE jobs SET status='error', error='Воркер перезапущено або втратив зв’язок: задачу перервано. Спробуй ще раз', updated=? WHERE id=? AND status='running'").bind(t, rid).run();
-      await db.prepare("DELETE FROM meta WHERE k='run'").run();
-    }
+  const run = await db.prepare("SELECT v FROM meta WHERE k='run'").first();
+  const [rid, rwid = ''] = run && typeof run.v === 'string' ? run.v.split('|') : [];
+  const busy = await db.prepare("SELECT id, updated FROM jobs WHERE status='running' LIMIT 5").all();
+  for (const j of busy.results || []) {
+    // воркер просить нову задачу, отже сам вільний: його «running» покинута. Без відомого власника чекаємо ORPHAN_MS, щоб не зачепити щойно взяту
+    const mine = j.id === rid && rwid ? rwid === wid : j.updated < t - ORPHAN_MS;
+    if (mine) await db.prepare("UPDATE jobs SET status='error', error='Воркер перезапущено або втратив зв’язок: задачу перервано. Спробуй ще раз', updated=? WHERE id=? AND status='running'").bind(t, j.id).run();
   }
   // Одним запитом (атомарно): беремо найстаршу задачу лише тоді, коли жодна інша не виконується
   const r = await db.prepare("UPDATE jobs SET status='running', updated=? WHERE id=(SELECT id FROM jobs WHERE status='queued' AND (? = 0 OR params NOT LIKE '%\"kind\":\"tag%') ORDER BY created LIMIT 1) AND NOT EXISTS (SELECT 1 FROM jobs WHERE status='running' AND updated >= ?) RETURNING id, params").bind(t, b.forgeBusy === true ? 1 : 0, t - LIMITS.jobTimeoutMs).first();
-  if (r && wid) await db.prepare("INSERT INTO meta (k,v) VALUES ('run',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(r.id + '|' + wid).run();
+  if (r) await db.prepare("INSERT INTO meta (k,v) VALUES ('run',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(r.id + '|' + wid).run();
+  let wait = null;
+  if (!r) { const c = await db.prepare("SELECT SUM(status='queued') q, SUM(status='running' AND updated >= ?) r FROM jobs WHERE status IN ('queued','running')").bind(t - LIMITS.jobTimeoutMs).first(); wait = { queued: (c && c.q) || 0, running: (c && c.r) || 0 }; }
   const rf = await db.prepare("SELECT v FROM meta WHERE k='lora_refresh'").first();   // користувач попросив оновити список LoRA
   if (rf) await db.prepare("DELETE FROM meta WHERE k='lora_refresh'").run();
-  return J(Object.assign(r ? { job: { id: r.id, params: JSON.parse(r.params) } } : { job: null }, { refresh: !!rf }));
+  return J(Object.assign(r ? { job: { id: r.id, params: JSON.parse(r.params) } } : { job: null, wait }, { refresh: !!rf }));
 }
 
 async function result(request, db) {
