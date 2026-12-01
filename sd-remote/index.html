@@ -33,7 +33,9 @@
   <div class="brand">Віддалений <span>SD</span></div>
   <button id="btnHelp" class="info-btn" title="Що це, для чого, як користуватися" aria-label="Що це, для чого, як користуватися">i</button>
   <span class="pc" id="pcState" title="Чи увімкнений сервер із Stable Diffusion">Сервер: перевіряю…</span>
+  <button type="button" class="stats-btn" id="statsBtn" title="Стан ПК: черга, відеокарта, пам’ять, тегер" aria-expanded="false">📊 Стан ПК</button>
 </header>
+<aside class="stats-panel" id="statsPanel" hidden><div class="st-head"><b>Стан ПК</b><button type="button" class="x rbtn" id="statsClose" title="Сховати">×</button></div><div id="statsBody"></div></aside>
 
 <dialog id="help" class="help">
   <form method="dialog"><button class="close" title="Закрити довідку" aria-label="Закрити">×</button></form>
@@ -166,6 +168,7 @@
       <button data-tab="inp" title="Перемалювання: зафарбуй ділянку картинки й заміни її за своїм промптом">Перемалювання</button>
       <button data-tab="lora" title="Список LoRA з ПК власника, метадані, додавання у генерацію">LoRA</button>
       <button data-tab="tpl" title="Шаблони: готові й власні набори налаштувань та промптів">Шаблони</button>
+      <button data-tab="tagger" title="Розбір картинки на теги моделлю на ПК (WD, ML-Danbooru)">Тегер</button>
       <button data-tab="ideas" title="Пошук картинок на Civitai за тегами: ідеї для промптів, з копіюванням промпта">Ідеї</button>
       <button data-tab="ai" title="Готові інструкції для нейромереж: надсилаєш їй картинку з цим текстом і отримуєш промпт із тегів">Інструкції ШІ</button>
       <button data-tab="links" title="Корисні посилання: сервіси для промптів, моделей і тегів; можна додати свої">Посилання</button>
@@ -214,6 +217,31 @@
       <div class="lgrid" id="lGrid"></div>
     </section>
 
+    <section class="view" id="vTagger" hidden>
+      <div class="b-head"><b>Тегер</b><span class="hint">Розбирає картинку на теги Danbooru моделлю на ПК (розширення Tagger у Forge). Теги можна скопіювати або одразу додати в промпт.</span></div>
+      <div class="tg-status" id="tgStatus">Перевіряю…</div>
+      <h3 class="sh">1. Модель</h3>
+      <div class="tg-models" id="tgModels"></div>
+      <div class="tg-btns"><button type="button" id="tgLoad" title="Завантажити вибрану модель у відеокарту наперед, щоб перший розбір не чекав">⏫ Завантажити модель заздалегідь</button><button type="button" id="tgUnload" title="Вивантажити модель тегера з відеокарти, щоб звільнити пам’ять для генерації">⏬ Вивантажити з відеокарти</button></div>
+      <p class="hint">Модель вантажиться при першому розборі (до хвилини) й лишається в пам’яті відеокарти. Якщо генерації бракує пам’яті, вивантаж її кнопкою.</p>
+      <h3 class="sh">2. Картинка</h3>
+      <div class="tg-src"><button type="button" id="tgPick">⭳ Своє зображення</button><input type="file" id="tgFile" accept="image/*" hidden><span class="hint" id="tgRecentLbl" hidden>або одна з нещодавніх:</span></div>
+      <div class="tg-recent" id="tgRecent"></div><div class="tg-prev" id="tgPrev"></div>
+      <h3 class="sh">3. Налаштування</h3>
+      <div class="tg-set">
+        <div class="tg-s"><div class="tg-sh"><b>Поріг упевненості</b><span id="tgThrV"></span><button type="button" class="x rbtn" id="tgThrRec" title="Рекомендоване значення для вибраної моделі">↺</button></div><input type="range" id="tgThr" min="0.05" max="0.95" step="0.01"><p class="hint">Показувати лише теги, в яких модель упевнена не менше ніж на цей відсоток. Менший поріг: більше тегів, але й більше сміття; більший: менше, зате точніші.</p><p class="hint tg-adv" id="tgAdvice"></p></div>
+        <label class="tg-s tg-c"><input type="checkbox" id="tgBanned"><span><b>Прибирати заборонені теги</b> (<span id="tgBanCount"></span>)<br><span class="hint">Теги, які ламають зображення: кадрування (full body, portrait…), фони, водяні знаки, цензура, телефон/камера, «painting (medium)» тощо.</span></span></label>
+        <div class="tg-s"><div class="tg-sh"><b>Сортування</b></div><select id="tgSort"><option value="conf">За впевненістю (найважливіші перші)</option><option value="alpha">За абеткою</option></select><p class="hint">Порядок тегів у результаті. Перші теги модель зазвичай враховує сильніше.</p></div>
+        <label class="tg-s tg-c"><input type="checkbox" id="tgWeights"><span><b>Впевненість як вага</b><br><span class="hint">Записує теги як (1girl:0.97): чим упевненіша модель, тим сильніший тег. Корисно, якщо хочеш відтворити картинку точніше.</span></span></label>
+        <label class="tg-s tg-c"><input type="checkbox" id="tgEscape"><span><b>Екранувати дужки</b><br><span class="hint">Пише \( і \) замість ( і ) у тегах на кшталт «painting (medium)», щоб дужки не сприймалися як вага.</span></span></label>
+      </div>
+      <button type="button" class="btn-main" id="tgGo">🏷 Розібрати на теги</button>
+      <h3 class="sh">Результат</h3>
+      <p class="hint" id="tgMsg"></p>
+      <textarea id="tgOut" rows="8" placeholder="Тут зʼявляться теги. Останній результат зберігається в браузері." spellcheck="false" title="Результат можна редагувати"></textarea>
+      <div class="tg-btns"><button type="button" id="tgCopy">⧉ Копіювати</button><button type="button" id="tgToPrompt">➕ В промпт</button></div>
+      <details class="tg-ban"><summary>Список заборонених тегів</summary><p class="hint" id="tgBanList"></p></details>
+    </section>
     <section class="view" id="vIdeas" hidden>
       <div class="b-head"><b>Ідеї з Civitai</b><span class="hint">Шукай англійською за тегами через кому (з’являються підказки, як у промпті): шукаються картинки, у яких є всі ці теги Civitai. Клік по картинці відкриває дані генерації; іконка копіює промпт.</span></div>
       <div class="ideas-form"><div class="field ideas-field"><input type="text" id="ideasQ" maxlength="200" placeholder="напр. naruto, pink hair, school uniform" title="Теги або слова для пошуку на Civitai"></div><button class="btn-main" id="ideasGo">🔍 Шукати</button></div>
@@ -272,6 +300,9 @@
 <script src="./links.js"></script>
 <script src="./ai-prompts.js"></script>
 <script src="./ideas.js"></script>
+<script src="./banned-tags.js"></script>
+<script src="./tagger.js"></script>
+<script src="./stats.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>

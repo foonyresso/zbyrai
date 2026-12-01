@@ -5,7 +5,7 @@
 
 Запуск (з папки Forge, venv-Python):  venv\\Scripts\\python.exe sd_worker.py
 Налаштування: змінні середовища SD_SITE, SD_TOKEN, SD_FORGE або файл worker.json поруч зі скриптом."""
-import base64, hashlib, io, json, os, re, shutil, sys, textwrap, threading, time, urllib.request, urllib.error
+import base64, hashlib, io, json, os, re, shutil, subprocess, sys, textwrap, threading, time, urllib.request, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 cfg = {
@@ -233,6 +233,162 @@ def _generate(p):
     texts = info.get("infotexts") or [""]
     img, mime = pack(png)
     return img, mime, info.get("seed", -1), str(texts[0])[:6000], body, png
+
+
+# ---- Тегер (розширення Tagger у Forge) і стан ПК для сайту
+START = time.time()
+DUR = []   # тривалості останніх генерацій, с (для середнього часу на сайті)
+TAGGER = {"loaded": False, "model": "", "models": None, "models_at": 0, "ok": None}
+TAG_MATCH = {   # ключ моделі на сайті -> як її впізнати за назвою в розширенні (назви без розділових знаків і регістру)
+    "eva02": lambda n: "eva02" in n and "large" in n,
+    "swinv2": lambda n: "swinv2" in n and n.endswith("v3") and not n.startswith("wd14"),
+    "moat": lambda n: "moat" in n,
+    "tresnet": lambda n: "tresnet" in n,
+}
+
+
+def norm_name(n):
+    return re.sub(r"[^a-z0-9]+", "", str(n).lower())
+
+
+def tagger_models(force=False):
+    """{ключ: точна назва моделі в розширенні або None}. Кеш 60 с. Кидає виняток, якщо розширення Tagger не відповідає."""
+    if TAGGER["models"] is not None and not force and time.time() - TAGGER["models_at"] < 60:
+        return TAGGER["models"]
+    try:
+        r = call(cfg["forge"] + "/tagger/v1/interrogators", timeout=8)
+    except Exception:
+        TAGGER["ok"] = False; TAGGER["models"] = None
+        raise RuntimeError("розширення Tagger у Forge не відповідає (/tagger/v1/interrogators): перевір, що воно встановлене й Forge запущений з --api")
+    names = r.get("models") if isinstance(r, dict) else r
+    names = [str(x) for x in (names or [])]
+    TAGGER["models"] = {k: next((n for n in names if f(norm_name(n))), None) for k, f in TAG_MATCH.items()}
+    TAGGER["models_at"] = time.time(); TAGGER["ok"] = True
+    return TAGGER["models"]
+
+
+def parse_caption(cap):
+    """Відповідь Tagger: {тег: впевненість} (можливо з вкладеними групами) -> ([(тег, впевн.)], [(рейтинг, впевн.)]) за спаданням."""
+    tags, rating = {}, {}
+
+    def add(d):
+        for k, v in d.items():
+            if isinstance(v, dict):
+                add(v); continue
+            try:
+                v = float(v)
+            except Exception:
+                continue
+            k = str(k).strip()
+            if re.search(r"[a-z]{2,}", k):
+                k = k.replace("_", " ")
+            low = k.lower()
+            if low.startswith("rating:") or low.startswith("rating "):
+                rating[low.split(":")[-1].replace("rating ", "").strip()] = v
+            else:
+                tags[k] = max(tags.get(k, 0), v)
+    add(cap or {})
+    return sorted(tags.items(), key=lambda x: -x[1]), sorted(rating.items(), key=lambda x: -x[1])
+
+
+def tagger_run(key, b64, threshold):
+    name = tagger_models().get(key)
+    if not name:
+        raise RuntimeError("у розширенні Tagger немає цієї моделі (%s): завантаж її у вкладці Tagger у Forge" % key)
+    r = call(cfg["forge"] + "/tagger/v1/interrogate", {"image": b64, "model": name, "threshold": threshold, "queue": "", "name_in_queue": ""}, timeout=900)
+    TAGGER["loaded"] = True; TAGGER["model"] = key
+    return name, parse_caption((r or {}).get("caption"))
+
+
+def blank_b64():
+    from PIL import Image
+    buf = io.BytesIO(); Image.new("RGB", (64, 64), "white").save(buf, "PNG")
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def run_tag(p):
+    try:
+        src = fetch_bytes(cfg["site"] + "/api/sd/image?id=" + p["srcId"])
+    except Exception:
+        raise RuntimeError("не вдалося завантажити картинку з сайту (її могло бути видалено)")
+    name, (tags, rating) = tagger_run(p["model"], base64.b64encode(src).decode(), p.get("threshold", 0.35))
+    return {"kind": "tag", "model": p["model"], "name": name, "tags": [[t, round(c, 3)] for t, c in tags[:300]], "rating": [[t, round(c, 3)] for t, c in rating[:4]]}
+
+
+def run_tagctl(p):
+    if p.get("action") == "unload":
+        try:
+            call(cfg["forge"] + "/tagger/v1/unload-interrogators", {}, timeout=60)
+        except Exception as e:
+            raise RuntimeError("не вдалося вивантажити: %s" % short(e, 120))
+        TAGGER["loaded"] = False
+        return {"kind": "tagctl", "action": "unload"}
+    name, _ = tagger_run(p["model"], blank_b64(), 0.99)   # порожня картинка змушує розширення завантажити модель
+    return {"kind": "tagctl", "action": "load", "model": p["model"], "name": name}
+
+
+def handle_aux(job):
+    """Службові задачі без картинки: розбір на теги (tag) і керування моделлю тегера (tagctl)."""
+    p = job["params"]; t0 = time.time()
+    print(paint("─" * max(40, min(110, shutil.get_terminal_size((100, 30)).columns - 1)), "dim"), flush=True)
+    log("Нова задача #%s  ·  %s" % (job["id"][:8], "тегер" if p.get("kind") == "tag" else "модель тегера: " + ("вивантаження" if p.get("action") == "unload" else "завантаження")), "cyan", "▶ ")
+    detail("Модель", "%s%s" % (p.get("model", "—"), ("  ·  поріг %s" % p["threshold"]) if p.get("threshold") else ""))
+    try:
+        data = run_tag(p) if p.get("kind") == "tag" else run_tagctl(p)
+        log("Готово за %d с%s" % (time.time() - t0, ("  ·  тегів: %d" % len(data["tags"])) if data.get("tags") is not None else ""), "green", "✔ ")
+        out = {"id": job["id"], "data": data}
+    except Exception as e:
+        log("Помилка тегера через %d с: %s" % (time.time() - t0, short(e, 200)), "red", "✖ ")
+        out = {"id": job["id"], "error": "Помилка тегера на ПК: " + str(e)[:200]}
+    for attempt in range(3):
+        try:
+            call(cfg["site"] + "/api/sd/result", out, cfg["token"], timeout=60)
+            log("Результат передано на сайт", "green", "↑ "); print(); return
+        except Exception as e:
+            log("Не вдалося віддати результат (спроба %d/3): %s" % (attempt + 1, short(e, 100)), "red", "✖ "); time.sleep(5)
+
+
+def gpu_stats():
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=4).stdout.strip().splitlines()[0]
+        n, u, mu, mt, t = [x.strip() for x in out.split(",")]
+        return {"name": n, "util": int(float(u)), "mem": int(float(mu)), "memTotal": int(float(mt)), "temp": int(float(t))}
+    except Exception:
+        return None
+
+
+FORGE_ST = {"at": 0, "ok": None, "model": ""}
+
+
+def collect_stats():
+    s = {"v": 1, "up": int(time.time() - START), "gpu": gpu_stats(), "avg": round(sum(DUR) / len(DUR), 1) if DUR else None}
+    try:
+        import psutil
+        s["cpu"] = int(psutil.cpu_percent(None)); vm = psutil.virtual_memory(); s["ram"] = {"used": vm.used >> 20, "total": vm.total >> 20}
+    except Exception:
+        pass
+    if time.time() - FORGE_ST["at"] > 30:   # назву моделі Forge питаємо не частіше за раз на 30 с
+        FORGE_ST["at"] = time.time()
+        try:
+            FORGE_ST["model"] = str(call(cfg["forge"] + "/sdapi/v1/options", timeout=4).get("sd_model_checkpoint", "")); FORGE_ST["ok"] = True
+        except Exception:
+            FORGE_ST["ok"] = False
+    s["forge"] = {"ok": FORGE_ST["ok"], "model": FORGE_ST["model"]}
+    try:
+        tagger_models()
+    except Exception:
+        pass
+    s["tagger"] = {"ok": TAGGER["ok"], "loaded": TAGGER["loaded"], "model": TAGGER["model"], "models": ({k: bool(v) for k, v in TAGGER["models"].items()} if TAGGER["models"] else None)}
+    return s
+
+
+def stats_loop():
+    while True:
+        try:
+            call(cfg["site"] + "/api/sd/stats", collect_stats(), cfg["token"], timeout=15)
+        except Exception:
+            pass
+        time.sleep(10)
 
 
 def save_copy(png, infotext, job, request):
@@ -563,6 +719,7 @@ def main():
     detail("Налаштування", "кроки %s · CFG %s · %s/%s · Shift %s  ·  Hires: %s, %s кр., denoise %s" % (cfg["steps"], cfg["cfg"], cfg["sampler"], cfg["scheduler"], cfg["shift"], cfg["hr_upscaler"], cfg["hr_steps"], cfg["hr_denoise"]))
     detail("Civitai", "ввімкнено (метадані LoRA)" if cfg.get("civitai") else "вимкнено")
     sync_loras(force=True)
+    threading.Thread(target=stats_loop, daemon=True).start()   # стан ПК для сайту (кнопка «Стан ПК»)
     print()
     down, last, next_idle = False, None, time.time() + 300
     while True:
@@ -587,6 +744,8 @@ def main():
             if time.time() >= next_idle:   # раз на 5 хв: воркер живий, коли була остання дія
                 log("Очікую задач…  остання дія: %s" % (last or "ще не було"), "dim", "· "); next_idle = time.time() + 300
             time.sleep(cfg["poll"]); continue
+        if job["params"].get("kind") in ("tag", "tagctl"):
+            handle_aux(job); last = stamp(); next_idle = time.time() + 300; continue
         job_start(job)
         t0 = time.time()
         try:
@@ -595,6 +754,7 @@ def main():
             outdir = forge_outdir(job["params"].get("kind") in ("inpaint", "facefix"))
             saved = find_saved(outdir, t0) if cfg["forge_save"] else ""
             job_done(job, t0, img, mime, seed, infotext, saved, outdir)
+            DUR.append(time.time() - t0); del DUR[:-10]
             out = {"id": job["id"], "image": img, "mime": mime, "info": {"seed": seed, "infotext": infotext, "request": request, "saved": saved or ("папка Forge: " + outdir)}}
         except Exception as e:
             log("Помилка генерації через %d с: %s" % (time.time() - t0, short(e, 200)), "red", "✖ ")

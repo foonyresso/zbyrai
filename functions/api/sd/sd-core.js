@@ -39,10 +39,17 @@ function cleanFacefix(p) {
   };
 }
 
+export const TAG_MODELS = ['eva02', 'swinv2', 'moat', 'tresnet'];
+// Тегер: розбір картинки на теги (kind 'tag') і керування моделлю в розширенні Tagger (kind 'tagctl': load/unload)
+function cleanTag(p) { return { kind: 'tag', model: TAG_MODELS.includes(p.model) ? p.model : 'swinv2', threshold: Math.round(num(p.threshold, 0.35, 0.05, 0.95) * 100) / 100, srcId: /^[0-9a-f-]{36}$/.test(String(p.srcId)) ? String(p.srcId) : '' }; }
+function cleanTagctl(p) { return { kind: 'tagctl', action: p.action === 'unload' ? 'unload' : 'load', model: TAG_MODELS.includes(p.model) ? p.model : 'swinv2' }; }
+
 export function cleanParams(p) {
   p = p || {};
   if (p.kind === 'inpaint') return cleanInpaint(p);
   if (p.kind === 'facefix') return cleanFacefix(p);
+  if (p.kind === 'tag') return cleanTag(p);
+  if (p.kind === 'tagctl') return cleanTagctl(p);
   const snap = (v) => Math.round(num(v, 512, LIMITS.minSide, LIMITS.maxSide) / 8) * 8;
   const width = snap(p.width), height = snap(p.height);
   // апскейл не може дати довгу сторону більшу за maxFinal (крок 0.05)

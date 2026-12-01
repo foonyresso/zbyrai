@@ -11,7 +11,8 @@ export async function onRequest({ request, env, params }) {
   if (!db) return J({ error: 'Не підключена база D1 (binding DB)' }, 500);
   const url = new URL(request.url), action = params.action, method = request.method;
   try {
-    if (action === 'ping' && method === 'GET') return ping(db);
+    if (action === 'ping' && method === 'GET') return ping(request, db);
+    if (action === 'stats' && method === 'POST') return workerOnly(request, env) || workerStats(request, db);
     if (action === 'register' && method === 'POST') return register(request, env, db);
     if (action === 'login' && method === 'POST') return login(request, env, db);
     if (action === 'me' && method === 'GET') return me(request, db);
@@ -40,10 +41,28 @@ function workerOnly(request, env) {
   return null;
 }
 
-async function ping(db) {
+async function ping(request, db) {
   const a = await db.prepare("SELECT v FROM meta WHERE k='alive'").first();
   const q = await db.prepare("SELECT COUNT(*) n FROM jobs WHERE status IN ('queued','running')").first();
-  return J({ online: !!a && now() - a.v < LIMITS.onlineMs, queue: q ? q.n : 0 });
+  const out = { online: !!a && now() - a.v < LIMITS.onlineMs, queue: q ? q.n : 0 };
+  if (request.headers.get('x-token') && (await authed(request, db))) {   // розширена статистика для залогінених: черга, виконується, готових за добу, стан ПК
+    const c = await db.prepare("SELECT SUM(status='queued') queued, SUM(status='running') running FROM jobs WHERE status IN ('queued','running')").first();
+    const d = await db.prepare("SELECT COUNT(*) n FROM jobs WHERE status='done' AND updated > ? AND params NOT LIKE '%\"kind\":\"upload\"%' AND params NOT LIKE '%\"kind\":\"tagctl\"%'").bind(now() - 864e5).first();
+    const st = await db.prepare("SELECT v FROM meta WHERE k='stats'").first();
+    let stats = null; try { stats = st && st.v ? JSON.parse(st.v) : null; } catch { stats = null; }
+    out.queued = (c && c.queued) || 0; out.running = (c && c.running) || 0; out.done24 = d ? d.n : 0; out.stats = stats;
+  }
+  return J(out);
+}
+
+// Воркер раз на ~10 с передає стан ПК (відеокарта, пам'ять, Forge, тегер): зберігається одним рядком у meta разом із часом
+async function workerStats(request, db) {
+  const b = await body(request);
+  if (!b || typeof b !== 'object') return J({ error: 'Некоректний запит' }, 400);
+  const json = JSON.stringify(Object.assign({}, b, { ts: now() }));
+  if (json.length > 8000) return J({ error: 'Завелико' }, 400);
+  await db.prepare("INSERT INTO meta (k,v) VALUES ('stats',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(json).run();
+  return J({ ok: true });
 }
 
 const body = async (request) => { try { return await request.json(); } catch { return null; } };
@@ -132,11 +151,16 @@ async function submit(request, db) {
   const b = await body(request);
   if (!b) return J({ error: 'Некоректний запит' }, 400);
   const p = cleanParams(b);
-  if (!p.prompt) return J({ error: 'Напиши промпт' }, 400);
+  if (p.kind !== 'tag' && p.kind !== 'tagctl' && !p.prompt) return J({ error: 'Напиши промпт' }, 400);
   if (p.kind === 'inpaint') {   // вихідна картинка має бути твоєю й ще лежати на сервері
     if (!p.mask || !p.srcId) return J({ error: 'Зафарбуй ділянку для перемалювання' }, 400);
     const src = await db.prepare('SELECT user, image IS NOT NULL AS has FROM jobs WHERE id=?').bind(p.srcId).first();
     if (!src || src.user !== user || !src.has) return J({ error: 'Вихідну картинку не знайдено: вона могла бути видалена з сервера (лишаються останні 40)' }, 400);
+  }
+  if (p.kind === 'tag') {
+    if (!p.srcId) return J({ error: 'Спершу обери картинку' }, 400);
+    const src = await db.prepare('SELECT user, image IS NOT NULL AS has FROM jobs WHERE id=?').bind(p.srcId).first();
+    if (!src || src.user !== user || !src.has) return J({ error: 'Картинку не знайдено: вона могла бути видалена з сервера, завантаж її знову' }, 400);
   }
   if (p.kind === 'facefix') {
     if (!p.srcId) return J({ error: 'Спершу обери картинку' }, 400);
@@ -189,6 +213,11 @@ async function result(request, db) {
   await db.prepare('DELETE FROM meta WHERE k=?').bind('p:' + id).run();
   if (b.error) {
     await db.prepare("UPDATE jobs SET status='error', error=?, updated=? WHERE id=?").bind(String(b.error).slice(0, 300), t, id).run();
+    return J({ ok: true });
+  }
+  if (b.data && typeof b.data === 'object') {   // службові задачі без картинки (тегер): результат лежить в info
+    let json = JSON.stringify(b.data); if (json.length > 60000) { b.data.tags = (b.data.tags || []).slice(0, 120); json = JSON.stringify(b.data); }
+    await db.prepare("UPDATE jobs SET status='done', info=?, updated=? WHERE id=?").bind(json.slice(0, 60000), t, id).run();
     return J({ ok: true });
   }
   if (!b.image || b.image.length > 1.5e6) return J({ error: 'Картинка порожня або завелика (макс. ~1 МБ)' }, 400);

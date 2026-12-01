@@ -49,5 +49,11 @@ test('cleanParams: довгі промпти (шаблони на 200–300 те
   const f = cleanParams({ kind: 'facefix', prompt: ' a ', srcId: '12345678-1234-1234-1234-123456789abc', adPrompt: 'eyes', steps: 99 });
   assert.equal(f.kind, 'facefix'); assert.equal(f.steps, LIMITS.maxSteps); assert.equal(f.adPrompt, 'eyes'); assert.equal(cleanParams({ kind: 'facefix', srcId: 'bad' }).srcId, '');
 });
+test('cleanParams: tag і tagctl', () => {
+  const g = '12345678-1234-1234-1234-123456789abc';
+  assert.deepEqual(cleanParams({ kind: 'tag', model: 'eva02', threshold: 0.4, srcId: g }), { kind: 'tag', model: 'eva02', threshold: 0.4, srcId: g });
+  assert.equal(cleanParams({ kind: 'tag', model: 'evil', threshold: 9, srcId: 'x' }).model, 'swinv2'); assert.equal(cleanParams({ kind: 'tag', threshold: 9 }).threshold, 0.95); assert.equal(cleanParams({ kind: 'tag', srcId: 'x' }).srcId, '');
+  assert.deepEqual(cleanParams({ kind: 'tagctl', action: 'unload', model: 'moat' }), { kind: 'tagctl', action: 'unload', model: 'moat' }); assert.equal(cleanParams({ kind: 'tagctl', action: 'rm -rf' }).action, 'load');
+});
 console.log(failed ? `\n${failed} не пройдено` : '\nУсі перевірки пройдено');
 process.exit(failed ? 1 : 0);
