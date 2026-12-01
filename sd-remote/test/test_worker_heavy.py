@@ -156,6 +156,64 @@ class PollNext(unittest.TestCase):
         self.assertRegex(w.WORKER_ID, r"^[0-9a-f]{16}$")   # такий формат приймає сайт
 
 
+class Heartbeat(unittest.TestCase):
+    """Поки йде довга задача, головний цикл сайт не питає, тож «ПК увімкнений» каже окремий потік: інакше сайт пише «Сервер зараз не доступний»."""
+
+    def setUp(self):
+        self.saved = (w.call, w.run_tag, w.HEARTBEAT_S); w.HEARTBEAT_S = 0.05; self.stop = threading.Event(); self.sent = []
+
+    def tearDown(self):
+        self.stop.set(); w.call, w.run_tag, w.HEARTBEAT_S = self.saved
+
+    def beats(self):
+        return [p for u, p in self.sent if u.endswith("/api/sd/next")]
+
+    def start(self):
+        th = threading.Thread(target=w.heartbeat_loop, args=(self.stop,), daemon=True); th.start()
+        return th
+
+    def test_beats_while_tag_job_is_running(self):
+        w.call = lambda url, payload=None, token=None, timeout=30: self.sent.append((url, payload)) or {"ok": True}
+        seen = []
+        def slow(p):
+            n = len(self.beats()); time.sleep(0.5); seen.append(len(self.beats()) - n)
+            return {"kind": "tag", "model": "swinv2", "name": "x", "tags": [], "rating": []}
+        w.run_tag = slow; th = self.start()
+        with redirect_stdout(io.StringIO()): w.handle_aux(TAGJOB)
+        self.stop.set(); th.join(2)
+        self.assertGreaterEqual(seen[0], 3)
+        for p in self.beats():
+            self.assertEqual(p, {"wid": w.WORKER_ID, "hold": True})   # лише сигнал: нову задачу не просимо
+
+    def test_survives_network_errors_and_stops(self):
+        def down(url, payload=None, token=None, timeout=30):
+            self.sent.append((url, payload)); raise OSError("нема зв'язку")
+        w.call = down; th = self.start(); time.sleep(0.3); self.stop.set(); th.join(2)
+        self.assertFalse(th.is_alive()); self.assertGreaterEqual(len(self.beats()), 3)
+
+    def test_interval_fits_site_online_window(self):
+        # сайт: офлайн після 60 с тиші, а «живий» записує не частіше ніж раз на 20 с; тож навіть один пропущений сигнал не робить ПК вимкненим
+        self.assertLessEqual(self.saved[2] * 3, 59)
+
+    def test_main_starts_it_before_long_startup_work(self):
+        saved = (w.heartbeat_loop, w.sync_loras, w.acquire_instance_lock, w.forge_outdir, dict(w.cfg))
+        beat = threading.Event(); order = []
+
+        class Enough(Exception): pass
+
+        def sync(force=False):
+            order.append(beat.wait(2)); raise Enough()
+        w.heartbeat_loop = lambda stop=None: beat.set()
+        w.sync_loras, w.acquire_instance_lock, w.forge_outdir = sync, lambda folder=None: True, lambda inpaint=False: ""
+        w.cfg["token"] = "t"
+        try:
+            with redirect_stdout(io.StringIO()):
+                with self.assertRaises(Enough): w.main()
+        finally:
+            w.heartbeat_loop, w.sync_loras, w.acquire_instance_lock, w.forge_outdir = saved[:4]; w.cfg.clear(); w.cfg.update(saved[4])
+        self.assertEqual(order, [True])
+
+
 class WaitNote(unittest.TestCase):
     """Коли задачі на сайті є, а воркер їх не отримує, у вікні має бути пояснення, а не тиша."""
 
