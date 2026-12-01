@@ -54,7 +54,8 @@
 
   function renderStatus() {
     var box = $('tgStatus'), p = lastPing, st = p && p.stats, tg = st && st.tagger; box.className = 'tg-status';
-    var set = function (cls, t) { box.classList.add(cls); box.textContent = t; };
+    var ib = $('tgInfoBtn'); ib.className = 'tg-i';
+    var set = function (cls, t) { box.classList.add(cls); ib.classList.add(cls); box.textContent = t; ib.title = t; renderModelBtn(); };
     if (!p || !p.online) return set('bad', 'ПК вимкнено або воркер не запущений: тегер зараз недоступний.');
     if (!st) return set('warn', 'Воркер ще не передав стан (онови start-worker.bat і перезапусти воркер).');
     var age = Math.max(0, Math.round((Date.now() - st.ts) / 1000));
@@ -65,11 +66,16 @@
     MODELS.forEach(function (x) { var c = $('tgM_' + x.key); if (!c) return; var av = !tg || !tg.models || tg.models[x.key] !== false; c.classList.toggle('na', !av); c.querySelector('.tg-na').hidden = av; c.querySelector('.tg-loaded').hidden = !(tg && tg.loaded && tg.model === x.key); });
   }
 
+  function renderModelBtn() {   // кнопка вибору моделі: назва, розмір, чи завантажена
+    var b = $('tgModelBtn'), m = modelBy(S.model), tg = lastPing && lastPing.stats && lastPing.stats.tagger; b.textContent = '';
+    b.appendChild(el('b', null, m.name)); b.appendChild(el('span', 'chip', m.size)); b.appendChild(el('span', 'chip tg-tagc', m.tag));
+    if (tg && tg.loaded && tg.model === m.key) b.appendChild(el('span', 'chip tg-loaded', '● завантажена'));
+  }
   function renderModels() {
     var box = $('tgModels'); box.textContent = '';
     MODELS.forEach(function (m) {
       var c = el('label', 'tg-model'); c.id = 'tgM_' + m.key; var r = el('input'); r.type = 'radio'; r.name = 'tgModel'; r.value = m.key; r.checked = S.model === m.key;
-      r.addEventListener('change', function () { S.model = m.key; S.threshold = m.rec; save(); sync(); });
+      r.addEventListener('change', function () { S.model = m.key; S.threshold = m.rec; save(); sync(); $('tgModelDlg').close(); });
       var h = el('div', 'tg-mh'); h.appendChild(el('b', null, m.name)); h.appendChild(el('span', 'chip', m.size)); h.appendChild(el('span', 'chip tg-tagc', m.tag));
       var na = el('span', 'chip tg-na', 'файлів на ПК ще нема: докачаються при першому запуску'); na.hidden = true; h.appendChild(na); var ld = el('span', 'chip tg-loaded', '● завантажена'); ld.hidden = true; h.appendChild(ld);
       c.appendChild(r); var b = el('div', 'tg-mb'); b.appendChild(h); b.appendChild(el('p', 'hint', m.desc)); c.appendChild(b); box.appendChild(c);
@@ -80,7 +86,7 @@
     var m = modelBy(S.model); $('tgThr').value = S.threshold; $('tgThrV').textContent = S.threshold.toFixed(2);
     $('tgAdvice').textContent = m.advice + (Math.abs(S.threshold - m.rec) > 0.001 ? '' : ' (зараз виставлено рекомендоване)');
     $('tgBanned').checked = S.banned; $('tgSort').value = S.sort; $('tgWeights').checked = S.weights; $('tgEscape').checked = S.escape;
-    document.querySelectorAll('input[name=tgModel]').forEach(function (r) { r.checked = r.value === S.model; });
+    document.querySelectorAll('input[name=tgModel]').forEach(function (r) { r.checked = r.value === S.model; }); renderModelBtn();
     if (raw) render(false);
   }
   function render(fresh) {
@@ -140,10 +146,17 @@
       $('tgWeights').addEventListener('change', function () { S.weights = this.checked; save(); sync(); });
       $('tgEscape').addEventListener('change', function () { S.escape = this.checked; save(); sync(); });
       $('tgPick').addEventListener('click', function () { $('tgFile').click(); }); $('tgFile').addEventListener('change', function () { pickFile(this.files[0]); this.value = ''; });
-      var sec = $('vTagger'), dz = $('tgDrop'), hasFiles = function (e) { return e.dataTransfer && [].indexOf.call(e.dataTransfer.types || [], 'Files') >= 0; };   // перетягування файлу на вкладку
-      ['dragenter', 'dragover'].forEach(function (ev) { sec.addEventListener(ev, function (e) { if (hasFiles(e)) { e.preventDefault(); dz.classList.add('over'); } }); });
-      sec.addEventListener('dragleave', function (e) { if (!e.relatedTarget || !sec.contains(e.relatedTarget)) dz.classList.remove('over'); });
-      sec.addEventListener('drop', function (e) { dz.classList.remove('over'); var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f && /^image\//.test(f.type)) { e.preventDefault(); pickFile(f); } });
+      var ib = $('tgInfoBtn'), pop = $('tgInfoPop'), pinned = false, showPop = function (v) { pop.hidden = !v; ib.setAttribute('aria-expanded', v ? 'true' : 'false'); };   // значок ⓘ: стан і довідка при наведенні або натисканні
+      ib.addEventListener('click', function (e) { e.stopPropagation(); pinned = pop.hidden || !pinned; showPop(pinned); });
+      ib.parentNode.addEventListener('mouseenter', function () { showPop(true); }); ib.parentNode.addEventListener('mouseleave', function () { if (!pinned) showPop(false); });
+      ib.addEventListener('focus', function () { showPop(true); }); ib.addEventListener('blur', function () { if (!pinned) showPop(false); });
+      document.addEventListener('click', function (e) { if (pinned && !pop.contains(e.target)) { pinned = false; showPop(false); } });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !pop.hidden) { pinned = false; showPop(false); } });
+      $('tgModelBtn').addEventListener('click', function () { $('tgModelDlg').showModal(); });
+      var sec = $('vTagger'), dz = sec, hasFiles = function (e) { return e.dataTransfer && [].indexOf.call(e.dataTransfer.types || [], 'Files') >= 0; };   // перетягування файлу на вкладку
+      ['dragenter', 'dragover'].forEach(function (ev) { sec.addEventListener(ev, function (e) { if (hasFiles(e)) { e.preventDefault(); dz.classList.add('tg-over'); } }); });
+      sec.addEventListener('dragleave', function (e) { if (!e.relatedTarget || !sec.contains(e.relatedTarget)) dz.classList.remove('tg-over'); });
+      sec.addEventListener('drop', function (e) { dz.classList.remove('tg-over'); var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f && /^image\//.test(f.type)) { e.preventDefault(); pickFile(f); } });
       document.addEventListener('paste', function (e) {   // Ctrl+V зі скриншота, коли відкрита вкладка тегера
         var ae = document.activeElement || {}; if (sec.hidden || ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && /^(text|search|number)$/.test(ae.type))) return;
         var f = e.clipboardData && e.clipboardData.files && e.clipboardData.files[0]; if (f && /^image\//.test(f.type)) { e.preventDefault(); pickFile(f); }
