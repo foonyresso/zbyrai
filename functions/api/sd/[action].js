@@ -27,7 +27,7 @@ export async function onRequest({ request, env, params }) {
     if (action === 'admin-set' && method === 'POST') return adminOnly(request, env) || adminSet(request, db);
     if (action === 'status' && method === 'GET') return status(url, db);
     if (action === 'image' && method === 'GET') return image(url, db);
-    if (action === 'next' && method === 'POST') return workerOnly(request, env) || next(db);
+    if (action === 'next' && method === 'POST') return workerOnly(request, env) || next(request, db);
     if (action === 'progress' && method === 'POST') return workerOnly(request, env) || progress(request, db);
     if (action === 'result' && method === 'POST') return workerOnly(request, env) || result(request, db);
     return J({ error: 'Невідома дія' }, 404);
@@ -197,14 +197,17 @@ async function status(url, db) {
   const id = url.searchParams.get('id') || '';
   const r = await db.prepare('SELECT status,error,info,created FROM jobs WHERE id=?').bind(id).first();
   if (!r) return J({ error: 'Задачі не знайдено (можливо, застаріла)' }, 404);
-  let position = 0;
+  let position = 0, blocker = '';
   if (r.status === 'queued') {
     const q = await db.prepare("SELECT COUNT(*) n FROM jobs WHERE status='queued' AND created < ?").bind(r.created).first();
     position = (q ? q.n : 0) + 1;
+    // чому задача чекає: ПК зараз виконує іншу (генерацію чи розбір), другої одночасно воркер не бере
+    const run = await db.prepare("SELECT params FROM jobs WHERE status='running' AND updated >= ? LIMIT 1").bind(now() - LIMITS.jobTimeoutMs).first();
+    if (run) blocker = String(run.params).includes('"kind":"tag') ? 'tag' : 'gen';
   }
   let prog = null;
   if (r.status === 'running') { const pr = await db.prepare('SELECT v FROM meta WHERE k=?').bind('p:' + id).first(); prog = pr ? pr.v / 1000 : 0; }
-  return J({ status: r.status, position, progress: prog, error: r.error || '', info: r.info ? JSON.parse(r.info) : null });
+  return J({ status: r.status, position, blocker, progress: prog, error: r.error || '', info: r.info ? JSON.parse(r.info) : null });
 }
 
 async function image(url, db) {
@@ -213,12 +216,27 @@ async function image(url, db) {
   return new Response(b64ToBytes(r.image), { headers: { 'content-type': r.mime || 'image/webp', 'cache-control': 'public, max-age=86400, immutable' } });
 }
 
-async function next(db) {
-  const t = now();
+// Одна важка задача на ПК: поки якась виконується (running, не прострочена), нової воркер не отримує, навіть якщо їх питають двоє воркерів.
+// Так генерація й розбір тегером ніколи не йдуть паралельно на одній відеокарті: друга задача чекає в черзі (status: queued, blocker).
+// Запит воркера: { wid } — стабільний id воркера (ПК + папка); він просить задачу, лише коли сам вільний, тож його «running» покинута (перезапуск, обрив зв'язку).
+// { forgeBusy: true } — Forge зайнятий чужою роботою (ручна генерація у вікні Forge): задачі тегера (kind tag/tagctl) пропускаються, вони чекають.
+async function next(request, db) {
+  const b = (await body(request)) || {}, t = now();
+  const wid = /^[0-9a-f]{8,32}$/.test(String(b.wid)) ? String(b.wid) : '';
   // «живий» сигнал воркера (запис не частіше ніж раз на 20 с, щоб не витрачати ліміт запису D1)
   await db.prepare("INSERT INTO meta (k,v) VALUES ('alive',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v WHERE meta.v < excluded.v - 20000").bind(t).run();
   await db.prepare("UPDATE jobs SET status='error', error='Таймаут: ПК не відповів', updated=? WHERE status='running' AND updated < ?").bind(t, t - LIMITS.jobTimeoutMs).run();
-  const r = await db.prepare("UPDATE jobs SET status='running', updated=? WHERE id=(SELECT id FROM jobs WHERE status='queued' ORDER BY created LIMIT 1) RETURNING id, params").bind(t).first();
+  if (wid) {
+    const run = await db.prepare("SELECT v FROM meta WHERE k='run'").first();
+    const [rid, rwid] = run && typeof run.v === 'string' ? run.v.split('|') : [];
+    if (rid && rwid === wid) {
+      await db.prepare("UPDATE jobs SET status='error', error='Воркер перезапущено або втратив зв’язок: задачу перервано. Спробуй ще раз', updated=? WHERE id=? AND status='running'").bind(t, rid).run();
+      await db.prepare("DELETE FROM meta WHERE k='run'").run();
+    }
+  }
+  // Одним запитом (атомарно): беремо найстаршу задачу лише тоді, коли жодна інша не виконується
+  const r = await db.prepare("UPDATE jobs SET status='running', updated=? WHERE id=(SELECT id FROM jobs WHERE status='queued' AND (? = 0 OR params NOT LIKE '%\"kind\":\"tag%') ORDER BY created LIMIT 1) AND NOT EXISTS (SELECT 1 FROM jobs WHERE status='running' AND updated >= ?) RETURNING id, params").bind(t, b.forgeBusy === true ? 1 : 0, t - LIMITS.jobTimeoutMs).first();
+  if (r && wid) await db.prepare("INSERT INTO meta (k,v) VALUES ('run',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(r.id + '|' + wid).run();
   const rf = await db.prepare("SELECT v FROM meta WHERE k='lora_refresh'").first();   // користувач попросив оновити список LoRA
   if (rf) await db.prepare("DELETE FROM meta WHERE k='lora_refresh'").run();
   return J(Object.assign(r ? { job: { id: r.id, params: JSON.parse(r.params) } } : { job: null }, { refresh: !!rf }));

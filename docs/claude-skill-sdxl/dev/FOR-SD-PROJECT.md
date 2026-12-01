@@ -12,10 +12,10 @@
   → POST /api/sd/login            → токен сесії (x-token)
   → GET  /api/sd/ping             → {online, queue}  (чи живий воркер)
   → POST /api/sd/submit           → {id}  (задача в черзі, статус queued)
-  → GET  /api/sd/status?id=…      → queued|running|done|error, position, progress 0..1, info
+  → GET  /api/sd/status?id=…      → queued|running|done|error, position, blocker (gen|tag: що зараз виконується, поки задача в черзі), progress 0..1, info
   → GET  /api/sd/image?id=…       → WebP (або PNG)
 воркер на ПК (sd-remote/worker/sd_worker.py, поруч із Forge Neo, запущеним з --api)
-  → POST /api/sd/next   (Bearer WORKER_TOKEN, кожні ~4 с): бере найстаршу queued, ставить running; заодно «живий сигнал» (meta.alive, запис раз на 20 с)
+  → POST /api/sd/next   (Bearer WORKER_TOKEN, кожні ~4 с; тіло {wid, forgeBusy}): бере найстаршу queued, ставить running, але лише коли жодна інша не running (одна важка задача на ПК: генерація й розбір тегером не йдуть разом); заодно «живий сигнал» (meta.alive, запис раз на 20 с)
   → POST http://127.0.0.1:7860/sdapi/v1/txt2img  (Forge)
   → POST /api/sd/progress  (реальний прогрес Forge)
   → POST /api/sd/result    {id, image(base64), mime, info{seed, infotext, saved}} або {id, error}

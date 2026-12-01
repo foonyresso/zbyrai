@@ -1,4 +1,4 @@
-// Тести API «Віддаленого SD» на справжньому SQL (node:sqlite замість D1): скасування задач.
+// Тести API «Віддаленого SD» на справжньому SQL (node:sqlite замість D1): скасування задач і правило «одна важка задача на ПК».
 // Запуск: node sd-remote/test/sd-api.test.mjs
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -38,7 +38,7 @@ async function api(action, { method = 'POST', user, worker, body, query = '' } =
 }
 const submit = (user, prompt = 'cat') => api('submit', { user, body: { prompt, width: 512, height: 512 } }).then((r) => r.id);
 const status = (id) => api('status', { method: 'GET', query: '?id=' + id });
-const take = () => api('next', { worker: true, body: {} });   // воркер бере наступну задачу
+const take = (body = {}) => api('next', { worker: true, body });   // воркер бере наступну задачу
 const row = (id) => db.sql.prepare('SELECT status, image, user FROM jobs WHERE id=?').get(id);
 const prog = (id) => db.sql.prepare('SELECT v FROM meta WHERE k=?').get('p:' + id);
 const reset = () => { db.sql.exec('DELETE FROM jobs; DELETE FROM meta'); };
@@ -101,6 +101,8 @@ await test('чужу задачу скасувати не можна: у чер�
   }
   assert.equal(row(q).status, 'queued'); assert.equal(row(run).status, 'running');
   assert.equal((await api('progress', { worker: true, body: { id: run } })).cancel, false);
+  assert.equal((await take()).job, null);                                  // поки run виконується, друга задача чекає
+  db.sql.prepare("UPDATE jobs SET status='done' WHERE id=?").run(run);
   assert.equal((await take()).job.id, q);                                  // чергу це не зламало
   // неіснуюча задача відповідає так само, як чужа (id не підказується)
   const none = await api('cancel', { user: 'vasya', body: { id: '00000000-0000-0000-0000-000000000000' } });
@@ -141,6 +143,111 @@ await test('скасування однієї задачі не торкаєть
   assert.equal(row(his).status, 'running');
   assert.equal((await api('progress', { worker: true, body: { id: his, p: 0.4 } })).cancel, false);
   assert.equal(prog(his).v, 400);
+});
+
+
+// ---- Одна важка задача на ПК: генерація й розбір тегером не йдуть паралельно
+const submitTag = (user, extra = {}) => api('submit', { user, body: Object.assign({ kind: 'tag', model: 'swinv2', threshold: 0.35, srcId: SRC }, extra) }).then((r) => r.id);
+let SRC = '';
+const prepSrc = () => { SRC = crypto.randomUUID(); db.sql.prepare("INSERT INTO jobs (id,user,status,params,image,mime,created,updated) VALUES (?,?,'done','{}','AAAA','image/webp',?,?)").run(SRC, 'anya', Date.now(), Date.now()); };
+const finish = (id) => api('result', { worker: true, body: { id, data: { kind: 'tag', tags: [] } } });
+const done = (id) => api('result', { worker: true, body: { id, image: IMG, mime: 'image/webp', info: { seed: 1 } } });
+
+await test('поки йде генерація, розбір не стартує: чекає в черзі з поясненням, потім стартує', async () => {
+  prepSrc();
+  const gen = await submit('anya'), tag = await submitTag('anya');
+  assert.equal((await take()).job.id, gen);
+  assert.equal((await take()).job, null);                                  // воркер питає, а ПК зайнятий
+  assert.equal(row(tag).status, 'queued');
+  const st = await status(tag);
+  assert.equal(st.status, 'queued'); assert.equal(st.position, 1); assert.equal(st.blocker, 'gen');
+  await done(gen);
+  assert.equal((await take()).job.id, tag);                                // генерація скінчилась: розбір іде
+  assert.equal((await status(tag)).blocker, '');
+});
+
+await test('поки йде розбір, генерація не стартує і навпаки; у відповіді видно, хто блокує', async () => {
+  prepSrc();
+  const tag = await submitTag('anya'), gen = await submit('vasya');
+  assert.equal((await take()).job.id, tag);
+  assert.equal((await take()).job, null);
+  const st = await status(gen);
+  assert.equal(st.status, 'queued'); assert.equal(st.blocker, 'tag');
+  await finish(tag);
+  assert.equal((await take()).job.id, gen);
+  assert.equal((await take()).job, null);                                  // і розбір теж чекав би за генерацією
+});
+
+await test('керування моделлю тегера (tagctl) теж важке: чекає за генерацією', async () => {
+  const gen = await submit('anya'), ctl = await api('submit', { user: 'anya', body: { kind: 'tagctl', action: 'load', model: 'swinv2' } }).then((r) => r.id);
+  await take();
+  assert.equal((await take()).job, null); assert.equal((await status(ctl)).blocker, 'gen');
+  await done(gen);
+  assert.equal((await take()).job.id, ctl);
+});
+
+await test('помилка, скасування чи готовність звільняють ПК одразу', async () => {
+  for (const end of [(id) => api('result', { worker: true, body: { id, error: 'збій' } }), done, (id) => api('cancel', { user: 'anya', body: { id } })]) {
+    reset();
+    const a = await submit('anya'), b = await submit('vasya');
+    assert.equal((await take()).job.id, a); assert.equal((await take()).job, null);
+    await end(a);
+    assert.equal((await take()).job.id, b);
+  }
+});
+
+await test('прострочена задача (ПК не відповів 10 хв) не блокує чергу', async () => {
+  const a = await submit('anya'), b = await submit('vasya');
+  await take();
+  db.sql.prepare('UPDATE jobs SET updated=? WHERE id=?').run(Date.now() - 11 * 60 * 1000, a);
+  const nx = await take();
+  assert.equal(nx.job.id, b); assert.equal(row(a).status, 'error');
+});
+
+await test('двоє воркерів питають одночасно: задачу отримує лише один, друга чекає', async () => {
+  await submit('anya'); await submit('vasya');
+  const got = await Promise.all([take({ wid: 'a'.repeat(16) }), take({ wid: 'b'.repeat(16) }), take({ wid: 'c'.repeat(16) })]);
+  assert.equal(got.filter((g) => g.job).length, 1);
+  assert.equal(db.sql.prepare("SELECT COUNT(*) n FROM jobs WHERE status='running'").get().n, 1);
+});
+
+await test('Forge зайнятий чужою роботою: розбір чекає, генерація йде далі', async () => {
+  prepSrc();
+  const tag = await submitTag('anya'), gen = await submit('vasya');
+  const nx = await take({ forgeBusy: true });
+  assert.equal(nx.job.id, gen);                                            // тег пропущено, генерацію Forge поставить у свою чергу
+  assert.equal(row(tag).status, 'queued');
+  await done(gen);
+  assert.equal((await take({ forgeBusy: true })).job, null);               // лишився лише розбір: чекає
+  assert.equal((await status(tag)).status, 'queued');
+  assert.equal((await take({ forgeBusy: false })).job.id, tag);            // Forge звільнився: розбір іде
+});
+
+await test('воркер перезапустився: його покинута задача стає помилкою, черга не стоїть 10 хв', async () => {
+  const wid = 'd'.repeat(16);
+  const a = await submit('anya'), b = await submit('vasya');
+  assert.equal((await take({ wid })).job.id, a);                           // воркер узяв a і «впав»
+  assert.equal((await take({ wid: 'e'.repeat(16) })).job, null);           // інший воркер чужу задачу не чіпає
+  assert.equal(row(a).status, 'running');
+  assert.equal((await take()).job, null);                                  // воркер без wid (старий) теж
+  const nx = await take({ wid });                                          // той самий воркер знову питає: сам він вільний
+  assert.equal(nx.job.id, b);
+  assert.equal(row(a).status, 'error');
+  assert.match((await status(a)).error, /перезапущено/);
+});
+
+await test('воркер, що завершив задачу, нічого не скидає: готова лишається готовою', async () => {
+  const wid = 'f'.repeat(16);
+  const a = await submit('anya'), b = await submit('vasya');
+  await take({ wid }); await done(a);
+  assert.equal((await take({ wid })).job.id, b);
+  assert.equal(row(a).status, 'done'); assert.notEqual(row(a).image, null);
+});
+
+await test('wid і forgeBusy з поганими значеннями ігноруються, але чергу не ламають', async () => {
+  await submit('anya');
+  const nx = await take({ wid: "x'; DROP TABLE jobs;--", forgeBusy: 'yes' });
+  assert.ok(nx.job); assert.equal(db.sql.prepare("SELECT COUNT(*) n FROM jobs").get().n, 1);
 });
 
 console.log(failed ? `\n${failed} не пройдено` : '\nУсі перевірки пройдено');

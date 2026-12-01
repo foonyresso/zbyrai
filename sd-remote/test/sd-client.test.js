@@ -8,6 +8,18 @@ test('queueText: черга, генерація, готово', () => {
   assert.equal(C.queueText({ status: 'running' }), 'Генерується на ПК…');
   assert.equal(C.queueText({ status: 'done' }), 'Готово');
 });
+test('queueNote: чому задача чекає, коли ПК зайнятий іншою (генерація й розбір не йдуть разом)', () => {
+  const q = (blocker) => ({ status: 'queued', position: 1, blocker });
+  assert.equal(C.queueNote(q('gen'), 'tag'), 'ПК зараз генерує картинку.');            // розбір чекає за генерацією
+  assert.equal(C.queueNote(q('gen'), 'tagctl'), 'ПК зараз генерує картинку.');
+  assert.equal(C.queueNote(q('tag'), 'tag'), 'ПК зараз виконує інший розбір.');
+  assert.equal(C.queueNote(q('tag')), 'ПК зараз розбирає зображення.');                // генерація чекає за розбором
+  assert.equal(C.queueNote(q('gen')), '');                                            // генерація за генерацією: звичайна черга
+  assert.equal(C.queueNote(q('')), ''); assert.equal(C.queueNote({ status: 'running', blocker: 'tag' }, 'tag'), ''); assert.equal(C.queueNote(null), '');
+  assert.equal(C.queueText(q('tag')), 'У черзі: 1 · ПК зараз розбирає зображення.');
+  assert.equal(C.queueText(q('gen')), 'У черзі: 1');
+  assert.equal(C.queueText({ status: 'queued', position: 2 }), 'У черзі: 2');          // стара відповідь сервера без blocker
+});
 test('queueText: скасовано', () => assert.equal(C.queueText({ status: 'cancelled' }), 'Скасовано'));
 test('canCancel: лише своя генерація, перемалювання й виправлення, поки вони в черзі чи виконуються', () => {
   assert.ok(C.canCancel({ status: 'queued' })); assert.ok(C.canCancel({ status: 'running' })); assert.ok(C.canCancel({ status: 'running', kind: 'inpaint' })); assert.ok(C.canCancel({ status: 'queued', kind: 'facefix' }));
