@@ -140,6 +140,14 @@
       $('tgWeights').addEventListener('change', function () { S.weights = this.checked; save(); sync(); });
       $('tgEscape').addEventListener('change', function () { S.escape = this.checked; save(); sync(); });
       $('tgPick').addEventListener('click', function () { $('tgFile').click(); }); $('tgFile').addEventListener('change', function () { pickFile(this.files[0]); this.value = ''; });
+      var sec = $('vTagger'), dz = $('tgDrop'), hasFiles = function (e) { return e.dataTransfer && [].indexOf.call(e.dataTransfer.types || [], 'Files') >= 0; };   // перетягування файлу на вкладку
+      ['dragenter', 'dragover'].forEach(function (ev) { sec.addEventListener(ev, function (e) { if (hasFiles(e)) { e.preventDefault(); dz.classList.add('over'); } }); });
+      sec.addEventListener('dragleave', function (e) { if (!e.relatedTarget || !sec.contains(e.relatedTarget)) dz.classList.remove('over'); });
+      sec.addEventListener('drop', function (e) { dz.classList.remove('over'); var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f && /^image\//.test(f.type)) { e.preventDefault(); pickFile(f); } });
+      document.addEventListener('paste', function (e) {   // Ctrl+V зі скриншота, коли відкрита вкладка тегера
+        var ae = document.activeElement || {}; if (sec.hidden || ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && /^(text|search|number)$/.test(ae.type))) return;
+        var f = e.clipboardData && e.clipboardData.files && e.clipboardData.files[0]; if (f && /^image\//.test(f.type)) { e.preventDefault(); pickFile(f); }
+      });
       $('tgGo').addEventListener('click', run); $('tgLoad').addEventListener('click', function () { ctl('load'); }); $('tgUnload').addEventListener('click', function () { ctl('unload'); });
       $('tgCopy').addEventListener('click', function () { var t = $('tgOut').value; if (!t) return host.toast('Нічого копіювати'); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { host.toast('Теги скопійовано'); }, function () { host.toast('Не вдалося скопіювати'); }); });
       $('tgToPrompt').addEventListener('click', function () { var t = $('tgOut').value.trim(); if (!t) return host.toast('Спершу розбери картинку'); host.insert(t); });
