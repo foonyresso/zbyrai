@@ -218,52 +218,72 @@
     </section>
 
     <section class="view" id="vTagger" hidden>
-      <div class="b-head"><b>Тегер</b>
-        <span class="tg-info"><button type="button" class="tg-i" id="tgInfoBtn" aria-expanded="false" aria-controls="tgInfoPop" title="Стан тегера і довідка">ⓘ</button>
-          <div class="tg-pop" id="tgInfoPop" hidden>
-            <div class="tg-status" id="tgStatus">Перевіряю…</div>
-            <p class="hint">Розбирає картинку на теги Danbooru моделлю WD/ML-Danbooru, яку запускає воркер на ПК (onnxruntime, окремо від Forge). Теги можна скопіювати або одразу додати в промпт.</p>
-            <p class="hint">Перший раз воркер докачає файли моделі з Hugging Face у папку models\TaggerOnnx (потрібен інтернет на ПК; eva02 ~1.2 ГБ, тож перший раз довго). Далі модель вантажиться при розборі й лишається в пам’яті. Якщо генерації бракує пам’яті, вивантаж її кнопкою.</p>
-          </div></span>
-        <span class="hint tg-dnd">Картинку можна перетягнути в будь-яке місце вкладки або вставити (Ctrl+V)</span>
-      </div>
+      <svg class="tg-sprite" width="0" height="0" aria-hidden="true" focusable="false"><defs>
+        <symbol id="tgi-img" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="1.6" fill="currentColor"/><path d="M4 18l5-5 4 4 3-3 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+        <symbol id="tgi-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+        <symbol id="tgi-cloud" viewBox="0 0 24 24"><path d="M7 18a4 4 0 01-.6-7.95A6 6 0 0118 9.5 4.3 4.3 0 0117.5 18M12 20v-8m0 0l-3 3m3-3l3 3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="tgi-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 7V4h4v3m-8 0l1 13h10l1-13M10 11v6m4-6v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="tgi-model" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 4v16M4 9h16" stroke="currentColor" stroke-width="1.8"/></symbol>
+        <symbol id="tgi-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6l2.1 2.1M5.6 18.4l2.1-2.1m8.6-8.6l2.1-2.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+        <symbol id="tgi-down" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="tgi-up" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4l4 4M5 20h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="tgi-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" fill="currentColor"/></symbol>
+        <symbol id="tgi-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 12.5l3 3 5-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="tgi-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 8V6.5A2.5 2.5 0 0013.5 4h-7A2.5 2.5 0 004 6.5v7A2.5 2.5 0 006.5 16H8" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+        <symbol id="tgi-plus" viewBox="0 0 24 24"><path d="M5 7h9M5 12h9M5 17h5M18 13v8m-4-4h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+        <symbol id="tgi-tag" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="7.5" cy="8.5" r="1.4" fill="currentColor"/></symbol>
+      </defs></svg>
       <div class="tg-grid">
-        <div class="tg-card tg-a-img" id="tgDrop">
-          <h3 class="sh">Картинка</h3>
-          <div class="tg-prev" id="tgPrev"></div>
-          <div class="tg-src"><button type="button" id="tgPick" title="Вибрати файл із комп’ютера">⭳ Обрати файл</button><input type="file" id="tgFile" accept="image/*" hidden><span class="hint" id="tgRecentLbl" hidden>або одна з нещодавніх:</span></div>
-          <div class="tg-recent" id="tgRecent"></div>
-        </div>
-        <div class="tg-card tg-a-run">
-          <h3 class="sh">Модель</h3>
-          <button type="button" class="tg-mbtn" id="tgModelBtn" title="Обрати модель тегера"></button>
-          <button type="button" class="btn-main tg-run" id="tgGo">🏷 Розібрати на теги</button>
-          <div class="tg-btns"><button type="button" id="tgLoad" title="Завантажити вибрану модель у відеокарту наперед, щоб перший розбір не чекав">⏫ Завантажити заздалегідь</button><button type="button" id="tgUnload" title="Вивантажити модель тегера з відеокарти, щоб звільнити пам’ять для генерації">⏬ Вивантажити з відеокарти</button></div>
-        </div>
-        <div class="tg-card tg-a-out">
-          <h3 class="sh">Результат</h3>
-          <p class="hint" id="tgMsg"></p>
-          <textarea id="tgOut" rows="14" placeholder="Тут зʼявляться теги. Останній результат зберігається в браузері." spellcheck="false" title="Результат можна редагувати"></textarea>
-          <div class="tg-btns"><button type="button" id="tgCopy">⧉ Копіювати</button><button type="button" id="tgToPrompt">➕ В промпт</button></div>
-          <details class="tg-ban"><summary>Список заборонених тегів</summary><p class="hint" id="tgBanList"></p></details>
-        </div>
-        <div class="tg-card tg-a-set">
-          <h3 class="sh">Налаштування</h3>
-          <div class="tg-set">
-            <div class="tg-s"><div class="tg-sh"><b>Поріг упевненості</b><span id="tgThrV"></span><button type="button" class="x rbtn" id="tgThrRec" title="Рекомендоване значення для вибраної моделі">↺</button></div><input type="range" id="tgThr" min="0.05" max="0.95" step="0.01"><p class="hint">Показувати лише теги, в яких модель упевнена не менше ніж на цей відсоток. Менший поріг: більше тегів, але й більше сміття; більший: менше, зате точніші.</p><p class="hint tg-adv" id="tgAdvice"></p></div>
-            <label class="tg-s tg-c"><input type="checkbox" id="tgBanned"><span><b>Прибирати заборонені теги</b> (<span id="tgBanCount"></span>)<br><span class="hint">Теги, які ламають зображення: кадрування (full body, portrait…), фони, водяні знаки, цензура, телефон/камера, «painting (medium)» тощо.</span></span></label>
-            <div class="tg-s"><div class="tg-sh"><b>Сортування</b></div><select id="tgSort"><option value="conf">За впевненістю (найважливіші перші)</option><option value="alpha">За абеткою</option></select><p class="hint">Порядок тегів у результаті. Перші теги модель зазвичай враховує сильніше.</p></div>
-            <label class="tg-s tg-c"><input type="checkbox" id="tgWeights"><span><b>Впевненість як вага</b><br><span class="hint">Записує теги як (1girl:0.97): чим упевненіша модель, тим сильніший тег. Корисно, якщо хочеш відтворити картинку точніше.</span></span></label>
-            <label class="tg-s tg-c"><input type="checkbox" id="tgEscape"><span><b>Екранувати дужки</b><br><span class="hint">Пише \( і \) замість ( і ) у тегах на кшталт «painting (medium)», щоб дужки не сприймалися як вага.</span></span></label>
+        <section class="tg-card tg-a-img" id="tgDrop" aria-labelledby="tgImgT">
+          <div class="tg-ch"><h3 class="tg-h" id="tgImgT"><svg class="ic"><use href="#tgi-img"/></svg>Зображення для аналізу</h3>
+            <button type="button" class="tg-primary tg-pick" id="tgPick" title="Вибрати файл із комп’ютера або телефона"><svg class="ic"><use href="#tgi-folder"/></svg>Вибрати зображення</button><input type="file" id="tgFile" accept="image/*" hidden></div>
+          <div class="tg-imgrow" id="tgImgRow">
+            <div class="tg-zone" id="tgZone" role="button" tabindex="0" title="Вибрати файл. Картинку можна й перетягнути в будь-яке місце вкладки або вставити (Ctrl+V)"><svg class="ic tg-bigic"><use href="#tgi-cloud"/></svg><span>Перетягніть сюди зображення <br>або натисніть кнопку вище</span></div>
+            <div class="tg-prev" id="tgPrev" hidden><button type="button" class="tg-del" id="tgDel" title="Прибрати зображення" aria-label="Прибрати зображення"><svg class="ic"><use href="#tgi-trash"/></svg></button></div>
           </div>
+          <div class="tg-rec" id="tgRecBox" hidden><span class="tg-cap">Останні зображення</span>
+            <div class="tg-recrow"><button type="button" class="tg-arr" id="tgRecL" aria-label="Гортати ліворуч">‹</button><div class="tg-recent" id="tgRecent"></div><button type="button" class="tg-arr" id="tgRecR" aria-label="Гортати праворуч">›</button></div></div>
+        </section>
+        <section class="tg-card tg-a-model" aria-labelledby="tgModT">
+          <div class="tg-ch"><h3 class="tg-h" id="tgModT"><svg class="ic"><use href="#tgi-model"/></svg>Вибір моделі</h3>
+            <span class="tg-info"><button type="button" class="tg-i" id="tgInfoBtn" aria-expanded="false" aria-controls="tgInfoPop" title="Стан тегера і довідка">ⓘ</button>
+              <div class="tg-pop" id="tgInfoPop" hidden>
+                <div class="tg-status" id="tgStatus">Перевіряю…</div>
+                <p class="hint">Розбирає картинку на теги Danbooru моделлю WD/ML-Danbooru, яку запускає воркер на ПК (onnxruntime, окремо від Forge). Теги можна скопіювати або одразу додати в промпт.</p>
+                <p class="hint">Перший раз воркер докачає файли моделі з Hugging Face у папку models\TaggerOnnx (потрібен інтернет на ПК; eva02 ~1.2 ГБ, тож перший раз довго). Далі модель вантажиться при розборі й лишається в пам’яті. Якщо генерації бракує пам’яті, вивантаж її кнопкою.</p>
+              </div></span></div>
+          <div class="tg-models" id="tgModels" role="radiogroup" aria-labelledby="tgModT"></div>
+          <div class="tg-btns"><button type="button" id="tgLoad" title="Завантажити вибрану модель у відеокарту наперед, щоб перший розбір не чекав"><svg class="ic"><use href="#tgi-down"/></svg>Завантажити</button><button type="button" id="tgUnload" title="Вивантажити модель тегера з відеокарти, щоб звільнити пам’ять для генерації"><svg class="ic"><use href="#tgi-up"/></svg>Вивантажити з GPU</button></div>
+          <div class="tg-stat" id="tgStat"><span class="tg-stl" id="tgStL"></span><span class="tg-stv" id="tgStV"></span></div>
+        </section>
+        <div class="tg-bar">
+        <section class="tg-card tg-a-set" aria-labelledby="tgSetT">
+          <h3 class="tg-h" id="tgSetT"><svg class="ic"><use href="#tgi-gear"/></svg>Параметри</h3>
+          <div class="tg-set">
+            <div class="tg-s tg-thr"><div class="tg-sl"><label for="tgThrN">Поріг упевненості</label><span class="tg-info"><button type="button" class="tg-i tg-tip" aria-expanded="false" title="Що це">ⓘ</button><div class="tg-pop" hidden><p class="hint">Показувати лише теги, в яких модель упевнена не менше ніж на цей відсоток. Менший поріг: більше тегів, але й більше сміття; більший: менше, зате точніші.</p><p class="hint tg-adv" id="tgAdvice"></p></div></span></div>
+              <div class="tg-thrrow"><input type="number" id="tgThrN" min="0.05" max="0.95" step="0.01" inputmode="decimal"><input type="range" id="tgThr" min="0.05" max="0.95" step="0.01" aria-label="Поріг упевненості"><button type="button" class="tg-rec-btn" id="tgThrRec" title="Рекомендоване значення для вибраної моделі" aria-label="Рекомендоване значення">↺</button></div></div>
+            <div class="tg-s"><div class="tg-sl"><label for="tgSort">Сортування тегів</label></div><select id="tgSort" title="Порядок тегів у результаті. Перші теги модель зазвичай враховує сильніше."><option value="conf">За впевненістю</option><option value="alpha">За абеткою</option></select></div>
+            <div class="tg-s tg-sw"><div class="tg-sl"><span id="tgWL">Вага тегів</span><span class="tg-info"><button type="button" class="tg-i tg-tip" aria-expanded="false" title="Що це">ⓘ</button><div class="tg-pop" hidden><p class="hint">Записує теги як (1girl:0.97): чим упевненіша модель, тим сильніший тег. Корисно, якщо хочеш відтворити картинку точніше.</p></div></span></div><label class="tg-switch"><input type="checkbox" id="tgWeights" aria-labelledby="tgWL"><i></i></label></div>
+            <div class="tg-s tg-esc"><label class="tg-chk"><input type="checkbox" id="tgEscape"><span>Екранувати дужки</span></label><span class="tg-info"><button type="button" class="tg-i tg-tip" aria-expanded="false" title="Що це">ⓘ</button><div class="tg-pop" hidden><p class="hint">Пише \( і \) замість ( і ) у тегах на кшталт «painting (medium)», щоб дужки не сприймалися як вага.</p></div></span></div>
+            <div class="tg-s tg-banb"><button type="button" id="tgBanBtn" title="Список заборонених тегів і перемикач їх прибирання">Заборонені теги <span aria-hidden="true">›</span></button></div>
+          </div>
+        </section>
+        <button type="button" class="tg-primary tg-run" id="tgGo"><svg class="ic"><use href="#tgi-spark"/></svg>Розібрати зображення</button>
         </div>
+        <section class="tg-card tg-a-out" aria-labelledby="tgOutT">
+          <div class="tg-ch tg-och"><h3 class="tg-h" id="tgOutT"><svg class="ic"><use href="#tgi-tag"/></svg>Результат розбору</h3><span class="tg-count" id="tgCount" hidden></span>
+            <div class="tg-obtns"><button type="button" id="tgCopy"><svg class="ic"><use href="#tgi-copy"/></svg>Копіювати</button><button type="button" id="tgToPrompt"><svg class="ic"><use href="#tgi-plus"/></svg>Додати в промпт</button></div></div>
+          <div class="tg-tags" id="tgTags"></div>
+          <p class="hint tg-msg" id="tgMsg" role="status"></p>
+          <p class="hint tg-note" id="tgNote"></p>
+        </section>
       </div>
     </section>
-    <dialog id="tgModelDlg" class="help wide">
+    <dialog id="tgBanDlg" class="help wide">
       <form method="dialog"><button class="close" title="Закрити" aria-label="Закрити">×</button></form>
-      <h2>Модель тегера</h2>
-      <p class="hint">Обери модель: після вибору вікно закриється, а поріг стане рекомендованим для неї.</p>
-      <div class="tg-models" id="tgModels"></div>
+      <h2>Заборонені теги</h2>
+      <label class="tg-chk tg-banchk"><input type="checkbox" id="tgBanned"><span><b>Прибирати заборонені теги</b> (<span id="tgBanCount"></span>)<br><span class="hint">Теги, які ламають зображення: кадрування (full body, portrait…), фони, водяні знаки, цензура, телефон/камера, «painting (medium)» тощо.</span></span></label>
+      <p class="hint tg-banlist" id="tgBanList"></p>
     </dialog>
     <section class="view" id="vIdeas" hidden>
       <div class="b-head"><b>Ідеї з Civitai</b><span class="hint">Шукай англійською за тегами через кому (з’являються підказки, як у промпті): шукаються картинки, у яких є всі ці теги Civitai. Клік по картинці відкриває дані генерації; іконка копіює промпт.</span></div>
