@@ -19,4 +19,9 @@ test('build: вага й екранування дужок', () => {
   assert.equal(T.build([['painting (medium)', 0.9]], { threshold: 0.3, banned: false, sort: 'conf', weights: false, escape: true }), 'painting \\(medium\\)');
   assert.equal(T.build(null, o), '');
 });
+test('build: власний список заборонених', () => {
+  assert.equal(T.build(raw, Object.assign({}, o, { banList: ['smile'] })), '1girl, full body, long hair, painting (medium)');
+  assert.equal(T.build(raw, Object.assign({}, o, { banList: [] })), '1girl, full body, long hair, smile, painting (medium)');
+  assert.equal(T.build(raw, Object.assign({}, o, { banList: null })), '1girl, long hair, smile');
+});
 console.log(failed ? `\n${failed} не пройдено` : '\nУсі перевірки пройдено'); process.exit(failed ? 1 : 0);

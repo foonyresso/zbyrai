@@ -13,4 +13,14 @@ test('filter працює зі списком рядків і пар [тег, в
   assert.deepEqual(B.filter(['1girl', 'full_body', 'solo']), ['1girl', 'solo']);
   assert.deepEqual(B.filter([['1girl', 0.9], ['portrait', 0.8], ['smile', 0.5]]), [['1girl', 0.9], ['smile', 0.5]]);
 });
+test('власний список замінює стандартний (і порожній теж)', () => {
+  assert.deepEqual(B.filter(['1girl', 'full_body', 'solo'], ['solo']), ['1girl', 'full_body']);
+  assert.ok(B.isBanned('Solos', ['solo']) === false && B.isBanned('Solo', ['solo']));
+  assert.ok(!B.isBanned('full body', []) && B.isBanned('full body'));
+  assert.deepEqual(B.filter(['full body'], []), ['full body']);
+});
+test('parse: кома, нормалізація, унікальність', () => {
+  assert.deepEqual(B.parse(' Full_Body, solo ,, SOLO\nlong  hair '), ['full body', 'solo', 'long hair']);
+  assert.deepEqual(B.parse('  '), []);
+});
 console.log(failed ? `\n${failed} не пройдено` : '\nУсі перевірки пройдено'); process.exit(failed ? 1 : 0);

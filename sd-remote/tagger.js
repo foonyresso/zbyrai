@@ -20,14 +20,14 @@
       desc: 'Найстаріша й найлегша: навчена на даних 2021–22 років. Багато шуму, для швидкої перевірки або слабкого ПК.',
       advice: 'Рекомендовано 0.70 (0.60–0.80): ця модель дає завищену впевненість, тому поріг потрібен високий. Нижче 0.60 буде купа сміття.' }
   ];
-  var DEF = { model: 'swinv2', threshold: 0.35, banned: true, sort: 'conf', weights: false, escape: false };
+  var DEF = { model: 'swinv2', threshold: 0.35, banned: true, banList: null, sort: 'conf', weights: false, escape: false };
   function modelBy(k) { return MODELS.filter(function (m) { return m.key === k; })[0] || MODELS[1]; }
 
   // Результат → список тегів за налаштуваннями (чиста функція; тестується в Node): [{ tag, conf, text }], text — як тег піде в промпт
   function items(raw, o) {
     var B = (typeof window !== 'undefined' && window.SDBanned) || (typeof require !== 'undefined' ? require('./banned-tags.js') : null);
     var tags = (raw || []).filter(function (x) { return x && x[1] >= o.threshold; });
-    if (o.banned && B) tags = B.filter(tags);
+    if (o.banned && B) tags = B.filter(tags, o.banList);
     if (o.sort === 'alpha') tags = tags.slice().sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; });
     else tags = tags.slice().sort(function (a, b) { return b[1] - a[1]; });
     return tags.map(function (x) {
@@ -82,6 +82,28 @@
       h.appendChild(el('span', m.badge ? 'tg-badge' : 'tg-tagc', m.tag));
       c.appendChild(r); var b = el('div', 'tg-mb'); b.appendChild(h); var d = el('p', 'hint', m.short); d.title = m.desc; b.appendChild(d); c.appendChild(b); box.appendChild(c);
     });
+  }
+
+  // Вікно «Заборонені теги»: кожен тег окремим чипом, можна видаляти, додавати і повернути стандартний список
+  function banList() { return Array.isArray(S.banList) ? S.banList : window.SDBanned.LIST; }
+  function setBan(list) { S.banList = list.join('\n') === window.SDBanned.LIST.join('\n') ? null : list; save(); drawBan(); sync(); }
+  function drawBan() {
+    var l = banList(), box = $('tgBanChips'); box.textContent = '';
+    $('tgBanCount').textContent = l.length; $('tgBanReset').disabled = !Array.isArray(S.banList);
+    if (!l.length) box.appendChild(el('span', 'hint', 'Список порожній: нічого не прибирається.'));
+    l.forEach(function (t) {
+      var c = el('span', 'tg-bc'); c.appendChild(el('span', 'tg-bt', t));
+      var x = el('button', 'tg-bx', '×'); x.type = 'button'; x.title = 'Видалити «' + t + '» зі списку'; x.setAttribute('aria-label', 'Видалити тег ' + t);
+      x.addEventListener('click', function () { setBan(banList().filter(function (y) { return y !== t; })); });
+      c.appendChild(x); box.appendChild(c);
+    });
+  }
+  function addBan() {
+    var inp = $('tgBanIn'), add = window.SDBanned.parse(inp.value), cur = banList(), fresh = add.filter(function (t) { return cur.indexOf(t) < 0; });
+    if (!add.length) { inp.focus(); return; }
+    inp.value = '';
+    if (!fresh.length) return host.toast(add.length > 1 ? 'Усі ці теги вже в списку' : 'Цей тег уже в списку');
+    setBan(fresh.concat(cur)); $('tgBanChips').scrollTop = 0; host.toast('Додано: ' + fresh.join(', '));
   }
 
   function sync() {   // елементи керування ← S; опис вибраної моделі
@@ -161,7 +183,10 @@
     init: function (h) {
       host = h; S = Object.assign({}, DEF); try { Object.assign(S, JSON.parse(localStorage.getItem('sd_tag') || '{}')); } catch (e) { /* не критично */ }
       if (!MODELS.some(function (m) { return m.key === S.model; })) S.model = DEF.model;
-      renderModels(); $('tgBanCount').textContent = window.SDBanned.LIST.length; $('tgBanList').textContent = window.SDBanned.LIST.join(', ');
+      if (!Array.isArray(S.banList) || S.banList.some(function (t) { return typeof t !== 'string'; })) S.banList = null;
+      renderModels(); drawBan();
+      $('tgBanAdd').addEventListener('click', addBan); $('tgBanIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addBan(); } });
+      $('tgBanReset').addEventListener('click', function () { setBan(window.SDBanned.LIST.slice()); host.toast('Повернуто стандартний список (' + window.SDBanned.LIST.length + ')'); });
       $('tgThr').addEventListener('input', function () { S.threshold = +this.value; save(); sync(); });
       $('tgThrN').addEventListener('change', function () { var v = parseFloat(String(this.value).replace(',', '.')); if (isNaN(v)) v = S.threshold; S.threshold = Math.round(Math.min(0.95, Math.max(0.05, v)) * 100) / 100; save(); sync(); });
       $('tgThrRec').addEventListener('click', function () { S.threshold = modelBy(S.model).rec; save(); sync(); });
@@ -197,6 +222,7 @@
       });
       $('tgGo').addEventListener('click', run); $('tgLoad').addEventListener('click', function () { ctl('load'); }); $('tgUnload').addEventListener('click', function () { ctl('unload'); });
       $('tgCopy').addEventListener('click', function () { var t = outText(); if (!t) return host.toast('Нічого копіювати'); copyText(t, 'Теги скопійовано'); });
+      $('tgReplace').addEventListener('click', function () { var t = outText(); if (!t) return host.toast('Спершу розбери зображення'); host.replace(t); });
       $('tgToPrompt').addEventListener('click', function () { var t = outText(); if (!t) return host.toast('Спершу розбери зображення'); host.insert(t); });
       try { raw = JSON.parse(localStorage.getItem('sd_tagraw') || 'null'); } catch (e) { /* не критично */ }
       if (raw && !Array.isArray(raw.tags)) raw = null;

@@ -377,7 +377,12 @@ body.inp-mode .gen-only { display: none !important; } body:not(.inp-mode) .inp-o
 .tg-tags { display: flex; flex-wrap: wrap; gap: 8px; min-height: 40px; } .tg-empty { align-self: center; }
 .tg-tag { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; padding: 5px 10px; border-radius: 8px; background: #1b1b22; border: 1px solid #2a2a33; font-size: 13px; text-align: left; } .tg-tn { min-width: 0; overflow-wrap: anywhere; } .tg-tw { flex: none; padding: 1px 6px; border-radius: 5px; font-size: 11px; background: #232c52; color: #9fb4ff; font-variant-numeric: tabular-nums; } .tg-tag:hover { border-color: var(--accent); } .tg-more { color: var(--muted); }
 .tg-msg { min-height: 0; } .tg-msg:empty { display: none; } .tg-msg.bad { color: #ff8a8a; } .tg-note:empty { display: none; }
-.tg-banchk { margin: 10px 0; align-items: flex-start; } .tg-banchk input { margin-top: 3px; } .tg-banlist { max-height: 40vh; overflow: auto; line-height: 1.6; }
+.tg-banchk { margin: 10px 0; align-items: flex-start; } .tg-banchk input { margin-top: 3px; }
+.tg-banadd { display: flex; gap: 8px; margin: 10px 0; } .tg-banadd input { flex: 1; min-width: 0; box-sizing: border-box; } .tg-banadd button { flex: none; }
+.tg-banchips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 42vh; overflow: auto; padding: 8px; border: 1px solid #2a2a33; border-radius: 10px; background: #14141a; align-content: flex-start; }
+.tg-bc { display: inline-flex; align-items: center; max-width: 100%; border-radius: 8px; background: #1b1b22; border: 1px solid #2a2a33; font-size: 13px; } .tg-bt { min-width: 0; padding: 4px 4px 4px 10px; overflow-wrap: anywhere; }
+.tg-bx { flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 0 7px 7px 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; } .tg-bx:hover, .tg-bx:focus-visible { color: #ff8a8a; background: rgba(230,70,70,.14); }
+.tg-banfoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-top: 10px; } .tg-banfoot .hint { flex: 1 1 200px; margin: 0; } .tg-banfoot button:disabled { opacity: .45; cursor: default; }
 .tg-a-img.tg-over { border-color: var(--accent); background: var(--accent-glow); } .tg-a-img.tg-over .tg-zone { border-color: var(--accent); }
 /* середня ширина: параметри й кнопка розбору одна під одною */
 @media (max-width: 1100px) { .tg-bar { grid-template-columns: minmax(0, 1fr); } .tg-run { min-height: 56px; } }
@@ -396,4 +401,6 @@ body.inp-mode .gen-only { display: none !important; } body:not(.inp-mode) .inp-o
   .tg-chk input { width: 22px; height: 22px; } .tg-esc .tg-chk { flex: 1; min-height: 44px; font-size: 14px; } .tg-banb button { width: 100%; }
   .tg-run { min-height: 58px; font-size: 18px; } .tg-och { gap: 8px; } .tg-obtns { margin-left: 0; width: 100%; display: grid; grid-template-columns: 1fr 1fr; } .tg-obtns button { padding: 8px 6px; font-size: 14px; white-space: nowrap; } .tg-tag { padding: 8px 11px; font-size: 14px; } .tg-tags { gap: 8px; }
   dialog.help.wide { max-height: 86vh; box-sizing: border-box; overflow: auto; padding: 16px; } .tg-banchk input { width: 22px; height: 22px; }
+  .tg-banadd input { font-size: 16px; min-height: 46px; } .tg-banadd button, .tg-banfoot button { min-height: 46px; } .tg-banfoot button { width: 100%; } .tg-banchips { max-height: 38vh; } .tg-bt { padding: 8px 6px 8px 12px; font-size: 14px; } .tg-bx { width: 40px; font-size: 22px; align-self: stretch; height: auto; min-height: 36px; }
+  .tg-obtns #tgReplace { grid-column: 1 / -1; }
 }
