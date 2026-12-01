@@ -10,7 +10,7 @@
 import base64, hashlib, io, json, os, re, shutil, subprocess, sys, textwrap, threading, time, urllib.request, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-WORKER_VERSION = 1   # ПІДНІМАЙ на 1 при кожній зміні воркера: за цим числом воркери на ПК розуміють, що з'явилась новіша версія
+WORKER_VERSION = 2   # ПІДНІМАЙ на 1 при кожній зміні воркера: за цим числом воркери на ПК розуміють, що з'явилась новіша версія
 RESTART_CODE = 75    # код виходу «оновився, перезапусти мене» (його ловить супервізор нижче)
 UPDATE_SOURCES = [   # першим іде GitHub (завжди свіжий main), pages.dev — запасний; бере те, де WORKER_VERSION більший
     "https://raw.githubusercontent.com/foonyresso/zbyrai/main/sd-remote/worker/",
@@ -138,28 +138,96 @@ def pack(png):
         return base64.b64encode(png).decode(), "image/png"
 
 
+class Cancelled(Exception):
+    """Користувач скасував задачу на сайті: результат не потрібен, переходимо до наступної."""
+
+
+# Поточна задача воркера (він робить по одній): її id, чи скасована, чи зараз іде її запит у Forge й коли цей запит почався
+CUR = {"id": None, "cancelled": False, "inflight": False, "t0": 0.0}
+PROGRESS_TICK = 1.0   # як часто читати прогрес Forge, с
+CANCEL_CHECK = 2.0    # як часто питати сайт, чи не скасовано задачу (навіть коли прогрес не змінився), с
+
+
+def forge_runs_ours(d, t0):
+    """Чи Forge зараз виконує саме наш запит, а не чужий (наприклад, ручну генерацію власника ПК у вікні Forge).
+    d — відповідь /sdapi/v1/progress; t0 — коли воркер надіслав запит. Простоює Forge — нічого переривати.
+    Чужою вважається робота, що почалась раніше за наш запит (її мітка job_timestamp старіша). Forge має бути на тому ж ПК (годинник один)."""
+    st = (d or {}).get("state") or {}
+    if not st.get("job") and not st.get("job_count"):
+        return False
+    try:
+        started = time.mktime(time.strptime(str(st.get("job_timestamp")), "%Y%m%d%H%M%S"))
+    except Exception:
+        return True   # мітки часу нема: воркер надсилає запити по одному, тож це наш
+    return started >= t0 - 2
+
+
+def interrupt_if_ours(d):
+    """Перервати Forge, лише якщо він зараз робить запит поточної задачі. Повертає True, якщо перервали."""
+    if not (CUR["cancelled"] and CUR["inflight"] and forge_runs_ours(d, CUR["t0"])):
+        return False
+    try:
+        call(cfg["forge"] + "/sdapi/v1/interrupt", {}, timeout=10)
+        return True
+    except Exception:
+        return False
+
+
 def watch_progress(job_id, stop):
-    """Поки Forge малює, раз на ~1 с читає його справжній прогрес і передає на сайт (лише якщо змінився)."""
-    last = -1.0
-    while not stop.wait(1.0):
+    """Поки Forge малює, раз на ~1 с читає його справжній прогрес і передає на сайт (лише якщо змінився).
+    Заодно раз на ~2 с питає сайт, чи не скасував користувач цю задачу: тоді перериває Forge (лише свій запит)."""
+    last, last_site, d = -1.0, 0.0, None
+    while not stop.wait(PROGRESS_TICK):
         try:
             d = call(cfg["forge"] + "/sdapi/v1/progress?skip_current_image=true", timeout=10)
-            p = max(last, float(d.get("progress") or 0))
-            if p - last >= 0.02:
-                call(cfg["site"] + "/api/sd/progress", {"id": job_id, "p": p}, cfg["token"], timeout=15)
-                last = p
         except Exception:
-            pass
+            d = None
+        p = max(last, float((d or {}).get("progress") or 0))
+        changed = d is not None and p - last >= 0.02
+        if changed or time.time() - last_site >= CANCEL_CHECK:
+            try:
+                r = call(cfg["site"] + "/api/sd/progress", {"id": job_id, "p": p} if changed else {"id": job_id}, cfg["token"], timeout=15)
+                last_site = time.time()
+                if changed:
+                    last = p
+                if r.get("cancel") and CUR["id"] == job_id and not CUR["cancelled"]:
+                    CUR["cancelled"] = True
+                    log("Користувач скасував задачу #%s" % job_id[:8], "yellow", "■ ")
+            except Exception:
+                pass
+        if CUR["id"] == job_id and d is not None:
+            interrupt_if_ours(d)   # повторюється щотіку, доки запит не завершиться: раннє переривання Forge міг скинути на старті
+
+
+def forge_run(path, body):
+    """Запит до Forge, який можна скасувати: поки він іде, CUR["inflight"] = True, і watch_progress може його перервати."""
+    if CUR["cancelled"]:
+        raise Cancelled()
+    CUR["t0"] = time.time(); CUR["inflight"] = True
+    try:
+        return call(cfg["forge"] + path, body, timeout=1800)
+    finally:
+        CUR["inflight"] = False
 
 
 def generate(p, job_id=None):
     stop = threading.Event()
+    CUR.update(id=job_id, cancelled=False, inflight=False, t0=0.0)
     if job_id:
         threading.Thread(target=watch_progress, args=(job_id, stop), daemon=True).start()
     try:
-        return _generate(p)
+        res = _generate(p)
+    except Cancelled:
+        raise
+    except Exception:
+        if CUR["cancelled"]:
+            raise Cancelled()   # Forge міг повернути помилку саме через переривання
+        raise
     finally:
         stop.set()
+    if CUR["cancelled"]:
+        raise Cancelled()
+    return res
 
 
 def fetch_bytes(url, timeout=120):
@@ -194,7 +262,7 @@ def _facefix(p):
             "width": w, "height": h, "steps": p.get("steps") or cfg["steps"], "cfg_scale": cfg["cfg"], "distilled_cfg_scale": cfg["shift"],
             "sampler_name": cfg["sampler"], "scheduler": cfg["scheduler"], "seed": p.get("seed", -1), "batch_size": 1, "n_iter": 1,
             "save_images": bool(cfg["forge_save"]), "alwayson_scripts": {"ADetailer": {"args": [True, True, unit]}}}
-    r = call(cfg["forge"] + "/sdapi/v1/img2img", body, timeout=1800)
+    r = forge_run("/sdapi/v1/img2img", body)
     png = base64.b64decode(r["images"][0])
     try:
         info = json.loads(r.get("info", "{}"))
@@ -211,7 +279,7 @@ def _inpaint(p):
     except Exception:
         raise RuntimeError("не вдалося завантажити вихідну картинку з сайту (її могло бути видалено)")
     body = inpaint_body(p, base64.b64encode(src).decode())
-    r = call(cfg["forge"] + "/sdapi/v1/img2img", body, timeout=1800)
+    r = forge_run("/sdapi/v1/img2img", body)
     png = base64.b64decode(r["images"][0])
     try:
         info = json.loads(r.get("info", "{}"))
@@ -230,13 +298,13 @@ def _generate(p):
         return _facefix(p)
     body = forge_body(p)
     try:
-        r = call(cfg["forge"] + "/sdapi/v1/txt2img", body, timeout=1800)
+        r = forge_run("/sdapi/v1/txt2img", body)
     except Exception as e:
-        if not adetailer_args(p):
+        if not adetailer_args(p) or isinstance(e, Cancelled) or CUR["cancelled"]:
             raise
         log("ADetailer не спрацював (%s), пробую без нього" % short(e, 120), "yellow", "⚠ ")
         body = forge_body(p, with_ad=False)
-        r = call(cfg["forge"] + "/sdapi/v1/txt2img", body, timeout=1800)
+        r = forge_run("/sdapi/v1/txt2img", body)
     png = base64.b64decode(r["images"][0])
     try:
         info = json.loads(r.get("info", "{}"))
@@ -1069,6 +1137,10 @@ def main():
             job_done(job, t0, img, mime, seed, infotext, saved, outdir)
             DUR.append(time.time() - t0); del DUR[:-10]
             out = {"id": job["id"], "image": img, "mime": mime, "info": {"seed": seed, "infotext": infotext, "request": request, "saved": saved or ("папка Forge: " + outdir)}}
+        except Cancelled:
+            log("Задачу скасовано користувачем через %d с, беру наступну" % (time.time() - t0), "yellow", "■ ")
+            print(); last = stamp(); next_idle = time.time() + 300
+            continue   # сайт уже знає, що задачу скасовано: результат не передаємо
         except Exception as e:
             log("Помилка генерації через %d с: %s" % (time.time() - t0, short(e, 200)), "red", "✖ ")
             out = {"id": job["id"], "error": "Помилка генерації на ПК: " + str(e)[:200]}
