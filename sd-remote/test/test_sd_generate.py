@@ -25,7 +25,8 @@ class Cli(unittest.TestCase):
         r = req("--no-lora", "--no-adetailer", "--upscale", "1", "--ratio", "1:1", "--landscape", "--negative-add", "text")
         self.assertEqual(r["prompt"], "1girl, solo"); self.assertFalse(r["adFace"]); self.assertEqual(r["upscale"], 1); self.assertEqual((r["width"], r["height"]), (1344, 1344))
         self.assertTrue(r["negative"].endswith(", text") and r["negative"].startswith("bad quality"))
-        r = req("--lora", "A:0.5", "--lora", "B"); self.assertEqual(r["prompt"], "<lora:A:0.5>, <lora:B:0.8>, 1girl, solo")
+        r = req("--lora", "A:0.5", "--lora", "B"); self.assertEqual(r["prompt"], "<lora:Epistail_0.1:0.6>, <lora:PFT_ASH_0.1:0.5>, <lora:A:0.5>, <lora:B:0.8>, 1girl, solo")   # --lora додає до типових
+        r = req("--replace-lora", "--lora", "A:0.5", "--lora", "B"); self.assertEqual(r["prompt"], "<lora:A:0.5>, <lora:B:0.8>, 1girl, solo")
         r = req("--width", "700", "--height", "1000"); self.assertEqual((r["width"], r["height"]), (704, 1024))
 
 
