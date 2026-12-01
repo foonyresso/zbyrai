@@ -24,6 +24,18 @@ class Find(unittest.TestCase):
         paths, src = w.tag_search("tresnet", [self.r])
         self.assertTrue(paths[0].endswith("TResnet-D-FLq_ema_6-30000.onnx")); self.assertIn("кеш Hugging Face", src)
 
+    def test_forge_models_diffusers_layout(self):   # реальний шлях користувача: <Forge>/models/diffusers/models--deepghs--ml-danbooru-onnx/snapshots/<хеш>/
+        forge = os.path.join(self.r, "forge-neo")
+        base = os.path.join(forge, "models", "diffusers", "models--deepghs--ml-danbooru-onnx", "snapshots", "eb905832abc")
+        touch(base, "TResnet-D-FLq_ema_6-30000.onnx"); touch(base, "classes.json")
+        old_here, old = w.HERE, dict(w.TAGGER)
+        try:
+            w.HERE = forge; w.TAGGER.update(found={}, miss={}, src={})
+            paths = w.tag_files("tresnet")   # повний шлях: tag_roots() -> models/ -> рекурсивний пошук
+            self.assertEqual(os.path.dirname(paths[0]), base); self.assertIn("кеш Hugging Face", w.TAGGER["src"]["tresnet"])
+        finally:
+            w.HERE = old_here; w.TAGGER.update(old)
+
     def test_hf_cache_wd_by_repo_name(self):
         base = os.path.join(self.r, "models--SmilingWolf--wd-eva02-large-tagger-v3", "snapshots", "h")
         touch(base, "model.onnx"); touch(base, "selected_tags.csv")
