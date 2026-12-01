@@ -17,7 +17,13 @@
 <header class="top" id="top">
   <a class="hub-back" href="../index.html" title="Повернутись на головну сторінку Zbyrai" hidden><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg><span>Zbyr<b>AI</b></span></a>
   <div class="brand">Макетник <span>альбомів</span></div>
-  <button id="btnProjects" type="button" class="top-btn" title="Мої проєкти: останні роботи, відкрити з файлу, новий">Проєкти</button>
+  <div class="top-actions">
+    <button id="btnProjects" type="button" class="top-btn" title="Мої проєкти: останні роботи, відкрити з файлу, новий">Проєкти</button>
+    <button id="pOpen" type="button" class="top-btn" title="Імпорт: відкрити проєкт із .zip (експорт розворотів) або .json; макет підтягнеться, лишиться додати фото">Відкрити проєкт…</button>
+    <button id="pSave" type="button" class="top-btn" title="Експорт: завантажити project.json, увесь макет без фото (розвороти, розташування, кадрування, налаштування)">Зберегти проєкт (.json)</button>
+    <button id="btnJpg" type="button" class="top-btn" title="Завантажити поточний розворот як JPG (300 dpi)">Розворот .jpg</button>
+    <button id="btnZip" type="button" class="top-btn" title="Завантажити всі розвороти JPG в одному архіві .zip разом із project.json: cover_01, 01_01, 02, 03…">Все .zip</button>
+  </div>
   <button id="btnHelp" class="info-btn" title="Що це, для чого, як користуватися" aria-label="Що це, для чого, як користуватися">i</button>
 </header>
 
@@ -29,7 +35,7 @@
     <button id="projNew" type="button" class="btn-main" title="Почати новий альбом з нуля (поточний лишиться в списку)">＋ Новий проєкт</button>
     <button id="projOpenFile" type="button" title="Відкрити проєкт із .zip (експорт розворотів) або .json: макет підтягнеться, лишиться додати фото">Відкрити з файлу…</button>
   </div>
-  <p class="hint">Проєкти зберігаються в цьому браузері автоматично (без фото). Для перенесення чи резерву: «Зберегти все .zip» кладе в архів файл project.json.</p>
+  <p class="hint">Проєкти зберігаються в цьому браузері автоматично (без фото). Для перенесення чи резерву: кнопка «Все .zip» угорі кладе в архів файл project.json.</p>
 </dialog>
 <input type="file" id="fileProj" accept=".zip,.json,application/zip,application/json" hidden>
 
@@ -74,8 +80,6 @@
       <button id="zoomIn" title="Наблизити (+)">＋</button>
     </div>
     <div class="actions" id="actions">
-    <button class="btn-copy" id="btnJpg" title="Завантажити поточний розворот як JPG (300 dpi)">Зберегти розворот .jpg</button>
-    <button class="btn-copy" id="btnZip" title="Усі розвороти JPG в одному архіві .zip: cover_01, 01_01, 02, 03…">Зберегти все .zip</button>
     <button class="btn-main" id="btnAdd" title="Вибрати фото з комп'ютера: портрети підтягнуться за номерами, на груповий розворот лягуть по порядку">＋ Додати фото</button>
     <input type="file" id="fileImg" accept="image/*" multiple hidden>
     <button id="btnLeftPhotos" hidden title="Додати фото на ліву сторінку першого розвороту: вчителі (за номерами або по порядку), а якщо вчителів нема, загальне фото">＋ Загальне фото</button>
@@ -100,12 +104,9 @@
         <button id="goWizard" type="button" title="Повернутися до вибору типу друку, формату й дизайну; після вибору редактор підлаштується">Тип друку, формат, дизайн…</button>
         <button id="goList" type="button" title="Повернутися до закладу, року та списків дітей і вчителів">Заклад і списки…</button>
         <p class="hint">Після зміни пройди кроки до «OK, до редактора»: розвороти підлаштуються, фото й правки лишаться.</p></details>
-      <details class="sub" open><summary>Проєкт</summary>
-        <button id="pSave" type="button" title="Завантажити project.json: увесь макет без фото (розвороти, розташування, кадрування, налаштування)">Зберегти проєкт (.json)</button>
-        <button id="pOpen" type="button" title="Відкрити проєкт із .zip або .json">Відкрити проєкт…</button>
-        <button id="pList" type="button" title="Список останніх робіт у кеші браузера">Мої проєкти…</button>
+      <details class="sub" open><summary>Фото</summary>
         <button id="pFolder" type="button" title="Вибрати цілу папку з фото: усі стануть на місця за назвами й номерами">Завантажити папку з фото</button>
-        <p class="hint">Проєкт автоматично зберігається в браузері. Фото в нього не входять: відкрий проєкт і вибери папку з фото.</p></details>
+        <p class="hint">Збереження й обмін проєктом: кнопки у верхній панелі. Проєкт автоматично зберігається в браузері; фото в нього не входять: відкрий проєкт і вибери папку з фото.</p></details>
       <details class="sub"><summary>Текст скрізь</summary>
         <label title="Один вибір змінює шрифт усіх підписів і написів в альбомі">Шрифт усього альбому <button id="fontSel" type="button" title="Відкрити вікно з усіма шрифтами за стилями, кожен із прикладом"></button></label>
         <p class="hint" id="fontSample" style="font-size:22px;color:var(--text)">Випускники 2026 · Іваненко Оксана</p>

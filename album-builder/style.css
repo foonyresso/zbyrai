@@ -115,3 +115,5 @@ input[type=color]::-webkit-color-swatch-wrapper { padding: 0; } input[type=color
 .top { z-index: 8; }
 @media (max-width: 760px) { .stagebox { padding: 110px 150px 8px 8px; } .side { width: 136px; } .actions button { font-size: 12px; padding: 6px 8px; } }
 .drawer { max-height: calc(100vh - 200px); }
+.top-btn { padding: 5px 10px; font-size: 13px; white-space: nowrap; }
+@media (max-width: 760px) { .top { flex-wrap: wrap; right: 10px; } .top-btn { font-size: 12px; padding: 4px 8px; } }

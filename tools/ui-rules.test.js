@@ -41,7 +41,7 @@ for (const t of KIT_TOOLS) {
     for (const m of header.matchAll(/<button\b[^>]*>/g)) assert.ok(/\btitle="/.test(m[0]), 'кнопка без title: ' + m[0].slice(0, 80));
   });
   test(`${t}: без універсальних кнопок збереження/обміну у шапці`, () => {
-    assert.ok(!header.includes('top-actions'), 'у шапці не має бути top-actions');
+    assert.ok(t === 'album-builder' || !header.includes('top-actions'), 'у шапці не має бути top-actions'); // Макетник: за правилом автора збереження й обмін у верхній панелі
     assert.ok(!/id="(btnImport|fileImport|btnCopyJson|btnJson|btnLink|btnPrint)"/.test(html), 'універсальні Імпорт/JSON/посилання/друк не потрібні');
   });
 }

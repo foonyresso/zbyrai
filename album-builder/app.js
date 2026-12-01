@@ -296,7 +296,7 @@
     });
     if (!$('projDlg').open) $('projDlg').showModal();
   }
-  $('btnProjects').onclick = $('pList').onclick = showProjects;
+  $('btnProjects').onclick = showProjects;
   $('projNew').onclick = function () {
     clearTimeout(saveT); if (st.spreads.length) { if (!pid) pid = PRJ.uid(); PRJ.put({ id: pid, name: PRJ.nameOf(st), updated: Date.now(), spreads: st.spreads.length, state: S.toJSON(st) }).catch(function () {}); }
     st = S.newState(); pid = null; resetPhotos(); cur = 0; sel = null; $('children').value = $('noAlbum').value = $('teachers').value = $('instFull').value = $('instShort').value = ''; $('year').value = st.year; pairVals = []; buildPairs();
@@ -307,7 +307,7 @@
     var f = e.target.files[0]; e.target.value = ''; if (!f) return;
     try { openState(await PRJ.readProjectFile(f), null); if ($('projDlg').open) $('projDlg').close(); } catch (err) { toast('Не вдалось відкрити проєкт: ' + err.message, 4000); }
   };
-  $('pSave').onclick = function () { X.download(new Blob([PRJ.pack(S.toJSON(st))], { type: 'application/json' }), PRJ.fileBase(st) + '.json'); toast('Проєкт збережено у файл'); };
+  $('pSave').onclick = function () { if (needEditor()) return; X.download(new Blob([PRJ.pack(S.toJSON(st))], { type: 'application/json' }), PRJ.fileBase(st) + '.json'); toast('Проєкт збережено у файл'); };
 
   // ---------- Взаємодія з полотном ----------
   function mmAt(e) {
