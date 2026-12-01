@@ -238,7 +238,7 @@ def _generate(p):
 # ---- Тегер (розширення Tagger у Forge) і стан ПК для сайту
 START = time.time()
 DUR = []   # тривалості останніх генерацій, с (для середнього часу на сайті)
-TAGGER = {"loaded": False, "model": "", "models": None, "models_at": 0, "ok": None}
+TAGGER = {"loaded": False, "model": "", "models": None, "models_at": 0, "ok": None, "err": ""}
 TAG_MATCH = {   # ключ моделі на сайті -> як її впізнати за назвою в розширенні (назви без розділових знаків і регістру)
     "eva02": lambda n: "eva02" in n and "large" in n,
     "swinv2": lambda n: "swinv2" in n and n.endswith("v3") and not n.startswith("wd14"),
@@ -251,15 +251,43 @@ def norm_name(n):
     return re.sub(r"[^a-z0-9]+", "", str(n).lower())
 
 
+TAG_PATHS = {"list": "/tagger/v1/interrogators", "run": "/tagger/v1/interrogate", "unload": "/tagger/v1/unload-interrogators", "related": [], "err": "", "at": 0}
+
+
+def tagger_paths(force=False):
+    """Шукає маршрути розширення Tagger в OpenAPI Forge (у різних версіях вони можуть відрізнятись). Кеш 2 хв; при збої лишаються типові адреси."""
+    if not force and time.time() - TAG_PATHS["at"] < 120:
+        return TAG_PATHS
+    TAG_PATHS["at"] = time.time()
+    try:
+        paths = call(cfg["forge"] + "/openapi.json", timeout=10).get("paths", {})
+    except Exception as e:
+        TAG_PATHS["err"] = "Forge не віддав /openapi.json (%s): Forge вимкнений або запущений без --api" % short(e, 80)
+        return TAG_PATHS
+    low = {p: p.lower() for p in paths if not p.lower().startswith("/sdapi/")}   # /sdapi/v1/interrogate — це вбудований CLIP, не тегер
+    pick = lambda test, m: next((p for p, l in low.items() if test(l) and m in paths[p]), None)
+    TAG_PATHS["related"] = sorted(p for p, l in low.items() if "tag" in l or "interrog" in l)[:12]
+    lst = pick(lambda l: "interrogators" in l, "get")
+    run = pick(lambda l: l.rstrip("/").endswith("/interrogate"), "post")
+    unl = pick(lambda l: "unload" in l, "post")
+    if lst and run:
+        TAG_PATHS.update(list=lst, run=run, unload=unl or TAG_PATHS["unload"], err="")
+    else:
+        TAG_PATHS["err"] = "У Forge немає маршрутів розширення Tagger (/tagger/v1/…). " + ("Схожі маршрути: " + ", ".join(TAG_PATHS["related"]) if TAG_PATHS["related"] else "Схожих маршрутів теж немає: розширення не встановлене або не зареєструвало API.")
+    return TAG_PATHS
+
+
 def tagger_models(force=False):
     """{ключ: точна назва моделі в розширенні або None}. Кеш 60 с. Кидає виняток, якщо розширення Tagger не відповідає."""
     if TAGGER["models"] is not None and not force and time.time() - TAGGER["models_at"] < 60:
         return TAGGER["models"]
+    P = tagger_paths(force)
     try:
-        r = call(cfg["forge"] + "/tagger/v1/interrogators", timeout=8)
-    except Exception:
+        r = call(cfg["forge"] + P["list"], timeout=8)
+    except Exception as e:
         TAGGER["ok"] = False; TAGGER["models"] = None
-        raise RuntimeError("розширення Tagger у Forge не відповідає (/tagger/v1/interrogators): перевір, що воно встановлене й Forge запущений з --api")
+        TAGGER["err"] = P["err"] or ("розширення Tagger не відповідає на %s: %s" % (P["list"], short(e, 90)))
+        raise RuntimeError(TAGGER["err"])
     names = r.get("models") if isinstance(r, dict) else r
     names = [str(x) for x in (names or [])]
     TAGGER["models"] = {k: next((n for n in names if f(norm_name(n))), None) for k, f in TAG_MATCH.items()}
@@ -295,7 +323,7 @@ def tagger_run(key, b64, threshold):
     name = tagger_models().get(key)
     if not name:
         raise RuntimeError("у розширенні Tagger немає цієї моделі (%s): завантаж її у вкладці Tagger у Forge" % key)
-    r = call(cfg["forge"] + "/tagger/v1/interrogate", {"image": b64, "model": name, "threshold": threshold, "queue": "", "name_in_queue": ""}, timeout=900)
+    r = call(cfg["forge"] + tagger_paths()["run"], {"image": b64, "model": name, "threshold": threshold, "queue": "", "name_in_queue": ""}, timeout=900)
     TAGGER["loaded"] = True; TAGGER["model"] = key
     return name, parse_caption((r or {}).get("caption"))
 
@@ -318,7 +346,7 @@ def run_tag(p):
 def run_tagctl(p):
     if p.get("action") == "unload":
         try:
-            call(cfg["forge"] + "/tagger/v1/unload-interrogators", {}, timeout=60)
+            call(cfg["forge"] + tagger_paths()["unload"], {}, timeout=60)
         except Exception as e:
             raise RuntimeError("не вдалося вивантажити: %s" % short(e, 120))
         TAGGER["loaded"] = False
@@ -378,7 +406,7 @@ def collect_stats():
         tagger_models()
     except Exception:
         pass
-    s["tagger"] = {"ok": TAGGER["ok"], "loaded": TAGGER["loaded"], "model": TAGGER["model"], "models": ({k: bool(v) for k, v in TAGGER["models"].items()} if TAGGER["models"] else None)}
+    s["tagger"] = {"ok": TAGGER["ok"], "err": TAGGER["err"] if TAGGER["ok"] is False else "", "paths": TAG_PATHS["related"][:8], "loaded": TAGGER["loaded"], "model": TAGGER["model"], "models": ({k: bool(v) for k, v in TAGGER["models"].items()} if TAGGER["models"] else None)}
     return s
 
 
@@ -719,6 +747,11 @@ def main():
     detail("Налаштування", "кроки %s · CFG %s · %s/%s · Shift %s  ·  Hires: %s, %s кр., denoise %s" % (cfg["steps"], cfg["cfg"], cfg["sampler"], cfg["scheduler"], cfg["shift"], cfg["hr_upscaler"], cfg["hr_steps"], cfg["hr_denoise"]))
     detail("Civitai", "ввімкнено (метадані LoRA)" if cfg.get("civitai") else "вимкнено")
     sync_loras(force=True)
+    try:
+        m = tagger_models(force=True)
+        detail("Тегер", "знайдено моделей: " + (", ".join(k for k, v in m.items() if v) or "жодної з чотирьох") + "  ·  " + tagger_paths()["run"])
+    except Exception as e:
+        detail("Тегер", "недоступний: " + short(e, 160), "yellow")
     threading.Thread(target=stats_loop, daemon=True).start()   # стан ПК для сайту (кнопка «Стан ПК»)
     print()
     down, last, next_idle = False, None, time.time() + 300

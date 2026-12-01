@@ -58,7 +58,7 @@
     if (!p || !p.online) return set('bad', 'ПК вимкнено або воркер не запущений: тегер зараз недоступний.');
     if (!st) return set('warn', 'Воркер ще не передав стан (онови start-worker.bat і перезапусти воркер).');
     var age = Math.max(0, Math.round((Date.now() - st.ts) / 1000));
-    if (tg && tg.ok === false) return set('bad', 'Розширення Tagger у Forge не відповідає. Перевір, що воно встановлене й Forge запущений з --api.');
+    if (tg && tg.ok === false) return set('bad', (tg.err || 'Розширення Tagger у Forge не відповідає.') + (tg.paths && tg.paths.length && !/Схожі/.test(tg.err || '') ? ' Знайдені маршрути: ' + tg.paths.join(', ') : ''));
     var m = tg && tg.loaded ? modelBy(tg.model) : null;
     set(m ? 'ok' : 'warn', (m ? 'Модель у відеокарті: ' + m.name + ' — завантажена' : 'Жодна модель тегера зараз не завантажена (завантажиться при першому запуску; це займає до хвилини)') + ' · дані воркера ' + age + ' с тому');
     MODELS.forEach(function (x) { var c = $('tgM_' + x.key); if (!c) return; var av = !tg || !tg.models || tg.models[x.key] !== false; c.classList.toggle('na', !av); c.querySelector('.tg-na').hidden = av; c.querySelector('.tg-loaded').hidden = !(tg && tg.loaded && tg.model === x.key); });
