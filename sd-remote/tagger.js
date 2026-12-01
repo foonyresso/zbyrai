@@ -48,7 +48,18 @@
     return (Array.isArray(v) ? v : []).filter(function (e) { return e && typeof e.id === 'string' && Array.isArray(e.tags) && typeof e.text === 'string' && e.ts > 0; }).slice(0, HIST_MAX);
   }
   function histTags(raw) { return (raw || []).filter(function (x) { return x && x[1] >= 0.2; }).map(function (x) { return [String(x[0]), Math.round(x[1] * 1000) / 1000]; }); }   // для збереження: нижче 0.2 воркер усе одно не віддає
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { MODELS: MODELS, build: build, items: items, plural: plural, histAdd: histAdd, histClean: histClean, histTags: histTags }; return; }
+  // Де показати підказку біля значка: a — прямокутник значка, size — {w, h} підказки, vw/vh — розмір вікна. Чиста функція (тестується в Node).
+  // Підказка по центру під значком, але не ближче gap до краю екрана; не влізла знизу, а зверху місця більше — показується над значком;
+  // стрілка (ax) завжди дивиться на значок. Повертає { left, top, up, ax } у координатах вікна (position: fixed).
+  function popPos(a, size, vw, vh, o) {
+    var m = (o && o.margin) || 12, gap = (o && o.gap) || 8, w = Math.min(size.w, vw - 2 * m), h = size.h;
+    var cx = a.left + a.width / 2, left = Math.max(m, Math.min(cx - w / 2, vw - m - w));
+    var below = vh - a.bottom - gap - m, above = a.top - gap - m, up = h > below && above > below;
+    var top = up ? a.top - gap - h : a.bottom + gap;
+    top = Math.max(m, Math.min(top, vh - m - h));
+    return { left: left, top: top, up: up, ax: Math.max(16, Math.min(cx - left, w - 16)) };
+  }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { MODELS: MODELS, popPos: popPos, build: build, items: items, plural: plural, histAdd: histAdd, histClean: histClean, histTags: histTags }; return; }
 
   var host, S, raw = null, lastPing = null, srcId = '', busy = false, shown = [], expanded = false, hist = [], curHist = '', loadT = 0, loadAt = 0, loadTitle = '', loadSub = '';
   function save() { try { localStorage.setItem('sd_tag', JSON.stringify(S)); } catch (e) { /* не критично */ } }
@@ -70,7 +81,7 @@
     var box = $('tgStatus'), p = lastPing, st = p && p.stats, tg = st && st.tagger; box.className = 'tg-status';
     var ib = $('tgInfoBtn'); ib.className = 'tg-i'; var row = $('tgStat'), rl = $('tgStL'), rv = $('tgStV'); row.className = 'tg-stat';
     var gpu = st && st.gpu, vr = gpu && gpu.memTotal ? 'VRAM: ' + gb(gpu.mem) + ' / ' + gb(gpu.memTotal) : ''; rv.textContent = vr;
-    var set = function (cls, t, short) { box.classList.add(cls); ib.classList.add(cls); box.textContent = t; ib.title = t; row.classList.add(cls); rl.textContent = short; row.title = t; };
+    var set = function (cls, t, short) { box.classList.add(cls); ib.classList.add(cls); box.textContent = t; ib.setAttribute('aria-label', 'Стан тегера і довідка: ' + short); row.classList.add(cls); rl.textContent = short; };
     var done = function () { MODELS.forEach(function (x) { var c = $('tgM_' + x.key); if (!c) return; var av = !tg || !tg.models || tg.models[x.key] !== false; c.classList.toggle('na', !av); c.querySelector('.tg-na').hidden = av; c.querySelector('.tg-loaded').hidden = !(tg && tg.loaded && tg.model === x.key); }); };
     if (!p || !p.online) { rv.textContent = ''; set('bad', 'ПК вимкнено або воркер не запущений: тегер зараз недоступний.', 'ПК вимкнено'); return done(); }
     if (!st) { set('warn', 'Воркер ще не передав стан (онови start-worker.bat і перезапусти воркер).', 'Стан невідомий'); return done(); }
@@ -95,12 +106,12 @@
     });
   }
 
-  // Вікно «Заборонені теги»: кожен тег окремим чипом, можна видаляти, додавати і повернути стандартний список
+  // Блок «Заборонені теги» під результатом: кожен тег окремим чипом, можна видаляти, додавати і повернути стандартний список
   function banList() { return Array.isArray(S.banList) ? S.banList : window.SDBanned.LIST; }
   function setBan(list) { S.banList = list.join('\n') === window.SDBanned.LIST.join('\n') ? null : list; save(); drawBan(); sync(); }
   function drawBan() {
     var l = banList(), box = $('tgBanChips'); box.textContent = '';
-    $('tgBanCount').textContent = l.length; $('tgBanReset').disabled = !Array.isArray(S.banList);
+    $('tgBanCount').textContent = plural(l.length); $('tgBanReset').disabled = !Array.isArray(S.banList);
     if (!l.length) box.appendChild(el('span', 'hint', 'Список порожній: нічого не прибирається.'));
     l.forEach(function (t) {
       var c = el('span', 'tg-bc'); c.appendChild(el('span', 'tg-bt', t));
@@ -121,7 +132,7 @@
     var m = modelBy(S.model); $('tgThr').value = S.threshold; $('tgThrN').value = S.threshold.toFixed(2);
     $('tgAdvice').textContent = m.advice + (Math.abs(S.threshold - m.rec) > 0.001 ? '' : ' (зараз виставлено рекомендоване)');
     $('tgBanned').checked = S.banned; $('tgSort').value = S.sort; $('tgWeights').checked = S.weights; $('tgEscape').checked = S.escape;
-    $('tgBanBtn').classList.toggle('off', !S.banned);
+    $('tgBanBox').classList.toggle('off', !S.banned);
     document.querySelectorAll('input[name=tgModel]').forEach(function (r) { r.checked = r.value === S.model; });
     if (raw) render(false);
   }
@@ -219,8 +230,9 @@
   }
 
   function outText() { return shown.map(function (x) { return x.text; }).join(', '); }
+  function queueNote(st) { return window.SDClient ? window.SDClient.queueNote(st, 'tag') : ''; }   // чому чекає: ПК зайнятий генерацією чи іншим розбором
   function stageFor(st) {
-    if (st.status !== 'running') return ['У черзі: позиція ' + (st.position || 1), 'Розбір почнеться, щойно ПК звільниться.'];
+    if (st.status !== 'running') return ['У черзі: позиція ' + (st.position || 1), (queueNote(st) ? queueNote(st) + ' ' : '') + 'Розбір почнеться, щойно ПК звільниться.'];
     var tg = lastPing && lastPing.stats && lastPing.stats.tagger, ready = tg && tg.loaded && tg.model === S.model;
     return ready ? ['Розбираю картинку…', 'Модель уже в пам’яті, це кілька секунд.'] : ['Завантажую модель і розбираю…', 'Модель «' + modelBy(S.model).name + '» ще не в пам’яті: перший розбір триває до хвилини, а перший раз ще й докачуються файли.'];
   }
@@ -247,12 +259,44 @@
   function ctl(action) {
     if (busy) return; setBusy(true); msg(action === 'load' ? 'Завантажую модель у відеокарту…' : 'Вивантажую модель…');
     submit({ kind: 'tagctl', action: action, model: S.model }).then(function (r) {
-      tick(r.id, function (st) { msg(st.status === 'running' ? (action === 'load' ? 'Завантаження моделі (до хвилини)…' : 'Вивантаження…') : 'У черзі: позиція ' + (st.position || 1)); },
+      tick(r.id, function (st) { msg(st.status === 'running' ? (action === 'load' ? 'Завантаження моделі (до хвилини)…' : 'Вивантаження…') : 'У черзі: позиція ' + (st.position || 1) + (queueNote(st) ? ' · ' + queueNote(st) : '')); },
         function () { setBusy(false); msg(action === 'load' ? 'Модель завантажена.' : 'Модель вивантажено, відеопам’ять звільнено.'); host.refreshPing(); },
         function (err) { setBusy(false); msg(err, true); });
     }, function (e) { setBusy(false); msg(e.message, true); });
   }
 
+  // Значки ⓘ: власна підказка замість рідної браузерної (title). Показується під значком (або над ним, якщо внизу нема місця), не виходить за екран,
+  // відкривається наведенням (лише на ПК), фокусом з клавіатури й кліком/дотиком, закривається кліком поза нею, Esc, прокруткою до зникнення значка.
+  function initPops() {
+    var pops = [], hoverOk = window.matchMedia && window.matchMedia('(hover: hover)').matches;
+    function closeAll(except) { pops.forEach(function (o) { if (o !== except) o.close(); }); }
+    document.querySelectorAll('#vTagger .tg-info').forEach(function (w, n) {
+      var ib = w.querySelector('.tg-i'), pop = w.querySelector('.tg-pop'), pinned = false, timer = 0;
+      if (!pop.id) pop.id = 'tgPop' + n; ib.setAttribute('aria-controls', pop.id); pop.setAttribute('role', 'note');
+      var place = function () {
+        var r = ib.getBoundingClientRect(), vw = document.documentElement.clientWidth, vh = window.innerHeight;
+        if (r.bottom < 0 || r.top > vh || r.right < 0 || r.left > vw) return o.close();   // значок прокрутили за екран
+        var p = popPos(r, { w: pop.offsetWidth, h: pop.offsetHeight }, vw, vh);
+        pop.style.left = p.left + 'px'; pop.style.top = p.top + 'px'; pop.style.setProperty('--ax', p.ax + 'px'); pop.classList.toggle('up', p.up);
+      };
+      var show = function (v) {
+        clearTimeout(timer); if (v === !pop.hidden) return; if (v) closeAll(o);
+        pop.hidden = !v; ib.setAttribute('aria-expanded', v ? 'true' : 'false'); if (v) place(); else pinned = false;
+      };
+      var later = function (v, ms) { clearTimeout(timer); timer = setTimeout(function () { show(v); }, ms); };
+      var o = { pop: pop, w: w, place: place, close: function () { show(false); }, open: function () { return !pop.hidden; } };
+      pops.push(o);
+      ib.addEventListener('click', function (e) { e.preventDefault(); if (pinned) { show(false); return; } pinned = true; show(true); });
+      if (hoverOk) { w.addEventListener('mouseenter', function () { if (pop.hidden) later(true, 120); else clearTimeout(timer); }); w.addEventListener('mouseleave', function () { if (!pinned) later(false, 180); }); }
+      ib.addEventListener('focus', function () { var kb = true; try { kb = ib.matches(':focus-visible'); } catch (e) { /* старий браузер: показуємо */ } if (kb) show(true); });
+      ib.addEventListener('blur', function () { if (!pinned && !w.matches(':hover')) later(false, 120); });
+    });
+    // клік або дотик поза підказкою закриває її (pointerdown, бо на iOS click по порожньому місцю до document не доходить)
+    document.addEventListener('pointerdown', function (e) { pops.forEach(function (o) { if (o.open() && !o.w.contains(e.target)) o.close(); }); });
+    document.addEventListener('keydown', function (e) { if (e.key !== 'Escape') return; pops.forEach(function (o) { if (o.open()) { o.close(); o.w.querySelector('.tg-i').focus(); } }); });
+    var again = function () { pops.forEach(function (o) { if (o.open()) o.place(); }); };
+    window.addEventListener('resize', again); window.addEventListener('scroll', again, { capture: true, passive: true });
+  }
   window.SDTagger = {
     onPing: function (p) { lastPing = p; if (host && $('tgStatus')) renderStatus(); },
     show: function () { if (!host) return; recent(); renderStatus(); },
@@ -273,21 +317,7 @@
       var pickDlg = function () { $('tgFile').click(); }; $('tgPick').addEventListener('click', pickDlg); $('tgZone').addEventListener('click', pickDlg); $('tgZone').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickDlg(); } });
       $('tgDel').addEventListener('click', function () { choose('', ''); msg(''); });
       var rec = $('tgRecent'), step = function (d) { rec.scrollBy({ left: d * Math.max(120, rec.clientWidth * 0.8), behavior: 'smooth' }); }; $('tgRecL').addEventListener('click', function () { step(-1); }); $('tgRecR').addEventListener('click', function () { step(1); }); $('tgFile').addEventListener('change', function () { pickFile(this.files[0]); this.value = ''; });
-      // значки ⓘ: підказка при наведенні, натисканні або фокусі; на телефоні лише натискання, вікно завжди вміщується в екран
-      var pops = [];
-      document.querySelectorAll('#vTagger .tg-info').forEach(function (w) {
-        var ib = w.querySelector('.tg-i'), pop = w.querySelector('.tg-pop'), pinned = false;
-        var place = function () { pop.style.left = '0px'; var r = pop.getBoundingClientRect(), W = document.documentElement.clientWidth - 8; if (r.right > W) pop.style.left = (W - r.right) + 'px'; r = pop.getBoundingClientRect(); if (r.left < 8) pop.style.left = (parseFloat(pop.style.left) + 8 - r.left) + 'px'; };
-        var show = function (v) { pop.hidden = !v; ib.setAttribute('aria-expanded', v ? 'true' : 'false'); if (v) place(); };
-        pops.push({ pop: pop, close: function () { pinned = false; show(false); }, pinned: function () { return pinned; } });
-        ib.addEventListener('click', function (e) { e.stopPropagation(); pops.forEach(function (o) { if (o.pop !== pop) o.close(); }); pinned = pop.hidden || !pinned; show(pinned); });
-        w.addEventListener('mouseenter', function (e) { if (window.matchMedia('(hover: hover)').matches) show(true); }); w.addEventListener('mouseleave', function () { if (!pinned) show(false); });
-        ib.addEventListener('focus', function () { show(true); }); ib.addEventListener('blur', function () { if (!pinned) show(false); });
-      });
-      document.addEventListener('click', function (e) { pops.forEach(function (o) { if (o.pinned() && !o.pop.contains(e.target)) o.close(); }); });
-      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') pops.forEach(function (o) { if (!o.pop.hidden) o.close(); }); });
-      window.addEventListener('resize', function () { pops.forEach(function (o) { if (!o.pop.hidden) o.close(); }); });
-      $('tgBanBtn').addEventListener('click', function () { $('tgBanDlg').showModal(); });
+      initPops();
       var sec = $('vTagger'), dz = $('tgDrop'), hasFiles = function (e) { return e.dataTransfer && [].indexOf.call(e.dataTransfer.types || [], 'Files') >= 0; };   // перетягування файлу на вкладку
       ['dragenter', 'dragover'].forEach(function (ev) { sec.addEventListener(ev, function (e) { if (hasFiles(e)) { e.preventDefault(); dz.classList.add('tg-over'); } }); });
       sec.addEventListener('dragleave', function (e) { if (!e.relatedTarget || !sec.contains(e.relatedTarget)) dz.classList.remove('tg-over'); });

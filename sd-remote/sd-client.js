@@ -71,9 +71,17 @@
     return res;
   }
 
+  // Чому задача чекає в черзі: ПК виконує щось одне (генерація або розбір тегером), друга задача стоїть за нею. kind: 'tag' для задач тегера.
+  // Генерація за генерацією — звичайна черга, пояснення не потрібне.
+  function queueNote(st, kind) {
+    if (!st || st.status !== 'queued' || !st.blocker) return '';
+    var tag = /^tag/.test(kind || '');
+    if (st.blocker === 'gen') return tag ? 'ПК зараз генерує картинку.' : '';
+    return tag ? 'ПК зараз виконує інший розбір.' : 'ПК зараз розбирає зображення.';
+  }
   function queueText(st) {
     if (!st) return '';
-    if (st.status === 'queued') return 'У черзі: ' + st.position;
+    if (st.status === 'queued') return 'У черзі: ' + st.position + (queueNote(st) ? ' · ' + queueNote(st) : '');
     if (st.status === 'running') return 'Генерується на ПК…';
     if (st.status === 'done') return 'Готово';
     if (st.status === 'cancelled') return 'Скасовано';
@@ -92,6 +100,6 @@
     var s = String(prompt || 'sd').toLowerCase().replace(/[^a-z0-9а-яіїєґ]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'sd';
     return s + (seed != null && seed >= 0 ? '-' + seed : '') + '.' + (ext || 'webp');
   }
-  var api = { RATIOS: RATIOS, LONG_MIN: LONG_MIN, LONG_MAX: LONG_MAX, LONG_STEP: LONG_STEP, FINAL_MAX: FINAL_MAX, maxUpscale: maxUpscale, sizeFor: sizeFor, finalSize: finalSize, tagText: tagText, norm: norm, splitTags: splitTags, hasTag: hasTag, toggleTag: toggleTag, countIn: countIn, searchTags: searchTags, COLORS: COLORS, colorsFor: colorsFor, colorEntry: colorEntry, findEntry: findEntry, recolor: recolor, queueText: queueText, canCancel: canCancel, pcText: pcText, fileName: fileName };
+  var api = { RATIOS: RATIOS, LONG_MIN: LONG_MIN, LONG_MAX: LONG_MAX, LONG_STEP: LONG_STEP, FINAL_MAX: FINAL_MAX, maxUpscale: maxUpscale, sizeFor: sizeFor, finalSize: finalSize, tagText: tagText, norm: norm, splitTags: splitTags, hasTag: hasTag, toggleTag: toggleTag, countIn: countIn, searchTags: searchTags, COLORS: COLORS, colorsFor: colorsFor, colorEntry: colorEntry, findEntry: findEntry, recolor: recolor, queueText: queueText, queueNote: queueNote, canCancel: canCancel, pcText: pcText, fileName: fileName };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SDClient = api;
 })(typeof window !== 'undefined' ? window : globalThis);

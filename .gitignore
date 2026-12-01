@@ -7,3 +7,5 @@ sd-remote/worker/site_outputs/
 site_outputs/
 lora_cache.json
 sd-remote/worker/lora_cache.json
+sd-remote/worker/worker.lock
+worker.lock

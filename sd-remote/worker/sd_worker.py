@@ -7,11 +7,12 @@
 Налаштування: змінні середовища SD_SITE, SD_TOKEN, SD_FORGE або файл worker.json поруч зі скриптом.
 Самооновлення: при запуску й раз на 30 хв (коли немає задач) воркер перевіряє raw.githubusercontent.com (main) і zbyrai.pages.dev,
 бере джерело з більшим WORKER_VERSION (старішою копією ніколи не перезаписує), сам перезапускається. "auto_update": false у worker.json вимикає."""
-import base64, hashlib, io, json, os, re, shutil, subprocess, sys, textwrap, threading, time, urllib.request, urllib.error
+import base64, hashlib, io, json, os, re, shutil, socket, subprocess, sys, textwrap, threading, time, urllib.request, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-WORKER_VERSION = 2   # ПІДНІМАЙ на 1 при кожній зміні воркера: за цим числом воркери на ПК розуміють, що з'явилась новіша версія
+WORKER_VERSION = 3   # ПІДНІМАЙ на 1 при кожній зміні воркера: за цим числом воркери на ПК розуміють, що з'явилась новіша версія
 RESTART_CODE = 75    # код виходу «оновився, перезапусти мене» (його ловить супервізор нижче)
+LOCKED_CODE = 3      # код виходу «у цій папці вже працює інший воркер»: супервізор його не перезапускає й не відкочує оновлення
 UPDATE_SOURCES = [   # першим іде GitHub (завжди свіжий main), pages.dev — запасний; бере те, де WORKER_VERSION більший
     "https://raw.githubusercontent.com/foonyresso/zbyrai/main/sd-remote/worker/",
     "https://zbyrai.pages.dev/sd-remote/worker/",
@@ -142,6 +143,60 @@ class Cancelled(Exception):
     """Користувач скасував задачу на сайті: результат не потрібен, переходимо до наступної."""
 
 
+# ---------- одна важка задача на відеокарті ----------
+# Генерація (Forge) і розбір тегером (onnxruntime) ділять одну відеокарту, тож у кожен момент виконується щось одне.
+# Захист у чотири шари: (1) воркер бере задачі по одній у головному циклі; (2) GPU_LOCK: generate() і handle_aux() ніколи не працюють разом;
+# (3) замок worker.lock: другий воркер із тієї самої папки (повторний запуск .bat) не стартує; (4) сайт (/api/sd/next) не віддає нову задачу,
+# поки виконується інша, а коли Forge зайнятий чужою ручною генерацією, не віддає й розбір (forge_busy). Задача, що чекає, на сайті «У черзі».
+GPU_LOCK = threading.Lock()
+WORKER_ID = hashlib.sha1((socket.gethostname() + "|" + HERE).encode("utf-8", "replace")).hexdigest()[:16]   # той самий ПК+папка = той самий id: сайт скидає покинуту задачу після перезапуску
+FORGE_BUSY = {"since": 0.0}
+FORGE_BUSY_MAX = 20 * 60   # якщо Forge «зайнятий» без перерви довше за стільки секунд, вважаємо, що стан завис, і не блокуємо розбір
+
+
+def forge_busy():
+    """Чи Forge зараз зайнятий не нашою роботою (власник ПК генерує вручну у вікні Forge). Воркер питає це, лише коли сам вільний,
+    тож будь-яка робота Forge чужа. Forge недоступний або мовчить — не зайнятий. Завислий стан довший за FORGE_BUSY_MAX с ігнорується."""
+    try:
+        st = (call(cfg["forge"] + "/sdapi/v1/progress?skip_current_image=true", timeout=3) or {}).get("state") or {}
+    except Exception:
+        FORGE_BUSY["since"] = 0.0
+        return False
+    if not (st.get("job") or st.get("job_count")):
+        FORGE_BUSY["since"] = 0.0
+        return False
+    now = time.time()
+    FORGE_BUSY["since"] = FORGE_BUSY["since"] or now
+    return now - FORGE_BUSY["since"] < FORGE_BUSY_MAX
+
+
+INSTANCE = {"fh": None}
+
+
+def acquire_instance_lock(folder=None):
+    """Один воркер на папку: замок на файлі worker.lock. Його знімає сама ОС, коли процес завершується (навіть аварійно), тож застарілого замка не буває.
+    Повертає False, якщо замок уже тримає інший процес (інше вікно start-worker.bat)."""
+    fh = open(os.path.join(folder or HERE, "worker.lock"), "a+")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            fh.seek(0); msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        fh.close()
+        return False
+    INSTANCE["fh"] = fh   # тримаємо відкритим до кінця процесу
+    return True
+
+
+def poll_next():
+    """Спитати сайт про наступну задачу. wid: сайт скидає покинуту задачу цього воркера після перезапуску; forgeBusy: поки Forge зайнятий
+    чужою ручною генерацією, сайт не віддає розбір (він чекає в черзі). Нову задачу сайт не віддасть, поки виконується інша (навіть на іншому воркері)."""
+    return call(cfg["site"] + "/api/sd/next", {"wid": WORKER_ID, "forgeBusy": forge_busy()}, cfg["token"])
+
+
 # Поточна задача воркера (він робить по одній): її id, чи скасована, чи зараз іде її запит у Forge й коли цей запит почався
 CUR = {"id": None, "cancelled": False, "inflight": False, "t0": 0.0}
 PROGRESS_TICK = 1.0   # як часто читати прогрес Forge, с
@@ -211,23 +266,25 @@ def forge_run(path, body):
 
 
 def generate(p, job_id=None):
-    stop = threading.Event()
-    CUR.update(id=job_id, cancelled=False, inflight=False, t0=0.0)
-    if job_id:
-        threading.Thread(target=watch_progress, args=(job_id, stop), daemon=True).start()
-    try:
-        res = _generate(p)
-    except Cancelled:
-        raise
-    except Exception:
+    with GPU_LOCK:   # на відеокарті одна важка задача: розбір тегером чекає, поки це скінчиться
+        tag_unload("перед генерацією")   # Forge потребує всю VRAM
+        stop = threading.Event()
+        CUR.update(id=job_id, cancelled=False, inflight=False, t0=0.0)
+        if job_id:
+            threading.Thread(target=watch_progress, args=(job_id, stop), daemon=True).start()
+        try:
+            res = _generate(p)
+        except Cancelled:
+            raise
+        except Exception:
+            if CUR["cancelled"]:
+                raise Cancelled()   # Forge міг повернути помилку саме через переривання
+            raise
+        finally:
+            stop.set()
         if CUR["cancelled"]:
-            raise Cancelled()   # Forge міг повернути помилку саме через переривання
-        raise
-    finally:
-        stop.set()
-    if CUR["cancelled"]:
-        raise Cancelled()
-    return res
+            raise Cancelled()
+        return res
 
 
 def fetch_bytes(url, timeout=120):
@@ -549,7 +606,8 @@ def handle_aux(job):
     log("Нова задача #%s  ·  %s" % (job["id"][:8], "тегер" if p.get("kind") == "tag" else "модель тегера: " + ("вивантаження" if p.get("action") == "unload" else "завантаження")), "cyan", "▶ ")
     detail("Модель", "%s%s" % (p.get("model", "—"), ("  ·  поріг %s" % p["threshold"]) if p.get("threshold") else ""))
     try:
-        data = run_tag(p) if p.get("kind") == "tag" else run_tagctl(p)
+        with GPU_LOCK:   # одна важка задача на відеокарті: генерація чекає, поки це скінчиться
+            data = run_tag(p) if p.get("kind") == "tag" else run_tagctl(p)
         log("Готово за %d с%s" % (time.time() - t0, ("  ·  тегів: %d" % len(data["tags"])) if data.get("tags") is not None else ""), "green", "✔ ")
         out = {"id": job["id"], "data": data}
     except Exception as e:
@@ -1058,7 +1116,7 @@ def supervise():
                 log("Забагато перезапусків підряд, зупиняюсь", "red", "✖ "); return 1
             after_update = True
             continue
-        if after_update and lived < 30 and code not in (0, 2):
+        if after_update and lived < 30 and code not in (0, 2, LOCKED_CODE):
             bad = rollback()
             if bad:
                 log("Нова версія %d одразу впала (код %s), повернув попередню" % (bad, code), "red", "✖ ")
@@ -1073,11 +1131,15 @@ AUTO_UPDATE = bool(cfg.get("auto_update", True)) and not os.environ.get("SD_NO_U
 def main():
     if not cfg["token"]:
         sys.stderr.write("Не задано токен: SD_TOKEN або worker.json {\"token\": \"...\"}\n"); sys.exit(2)
+    if not acquire_instance_lock():
+        log("У цій папці вже працює інший воркер (інше вікно start-worker.bat). Закрий це вікно: два воркери на одну відеокарту не потрібні.", "red", "✖ ")
+        sys.exit(LOCKED_CODE)
     updating = AUTO_UPDATE and os.environ.get("SD_WORKER_CHILD") == "1"   # оновлюємось лише під супервізором, який нас перезапустить
     if updating:
         auto_update()
     log("Воркер запущено (Ctrl+C щоб зупинити)", "green", "● ")
     detail("Версія", "%d%s" % (WORKER_VERSION, "  ·  самооновлення раз на %s хв" % cfg["update_every"] if updating else "  ·  самооновлення вимкнено"))
+    detail("Черга", "одна важка задача за раз: генерація й розбір тегером не йдуть разом, друга чекає", "dim", wrap=False)
     detail("Сайт", cfg["site"]); detail("Forge", cfg["forge"])
     d = forge_outdir()
     detail("Збереження", (d or "(не вдалося дізнатися; перевір, що Forge запущений з --api)") + ("" if cfg["forge_save"] else "  [вимкнено]"))
@@ -1100,7 +1162,7 @@ def main():
     while True:
         sync_loras()
         try:
-            nx = call(cfg["site"] + "/api/sd/next", {}, cfg["token"])
+            nx = poll_next()
             job = nx.get("job")
             if down:
                 log("Зв'язок із сайтом відновлено", "green", "● "); down = False
@@ -1126,7 +1188,6 @@ def main():
             time.sleep(cfg["poll"]); continue
         if job["params"].get("kind") in ("tag", "tagctl"):
             handle_aux(job); last = stamp(); next_idle = time.time() + 300; continue
-        tag_unload("перед генерацією")   # Forge потребує всю VRAM
         job_start(job)
         t0 = time.time()
         try:
