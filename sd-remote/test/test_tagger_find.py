@@ -1,0 +1,49 @@
+"""Тести пошуку вже наявних моделей тегера: python3 -m unittest sd-remote/test/test_tagger_find.py"""
+import importlib.util, os, tempfile, unittest
+spec = importlib.util.spec_from_file_location("sdw", os.path.join(os.path.dirname(__file__), "..", "worker", "sd_worker.py"))
+w = importlib.util.module_from_spec(spec); spec.loader.exec_module(w)
+
+
+def touch(*parts):
+    p = os.path.join(*parts); os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "wb") as f:
+        f.write(b"x")
+    return p
+
+
+class Find(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory(); self.r = self.d.name
+
+    def tearDown(self):
+        self.d.cleanup()
+
+    def test_hf_cache_ml(self):
+        base = os.path.join(self.r, "models--deepghs--ml-danbooru-onnx", "snapshots", "abc123")
+        touch(base, "TResnet-D-FLq_ema_6-30000.onnx"); touch(base, "classes.json")
+        paths, src = w.tag_search("tresnet", [self.r])
+        self.assertTrue(paths[0].endswith("TResnet-D-FLq_ema_6-30000.onnx")); self.assertIn("кеш Hugging Face", src)
+
+    def test_hf_cache_wd_by_repo_name(self):
+        base = os.path.join(self.r, "models--SmilingWolf--wd-eva02-large-tagger-v3", "snapshots", "h")
+        touch(base, "model.onnx"); touch(base, "selected_tags.csv")
+        self.assertIsNotNone(w.tag_search("eva02", [self.r])); self.assertIsNone(w.tag_search("swinv2", [self.r]))   # інші wd-моделі не плутаються
+
+    def test_extension_folder_wd(self):
+        base = os.path.join(self.r, "TaggerOnnx", "wd-swinv2-tagger-v3")
+        touch(base, "model.onnx"); touch(base, "selected_tags.csv")
+        self.assertIsNotNone(w.tag_search("swinv2", [self.r]))
+
+    def test_nothing_found(self):
+        touch(self.r, "a", "model.onnx"); touch(self.r, "a", "selected_tags.csv")   # невідома папка
+        self.assertIsNone(w.tag_search("moat", [self.r])); self.assertIsNone(w.tag_search("tresnet", [self.r]))
+
+    def test_empty_file_ignored(self):
+        base = os.path.join(self.r, "models--deepghs--ml-danbooru-onnx", "snapshots", "a")
+        for n in ("TResnet-D-FLq_ema_6-30000.onnx", "classes.json"):
+            os.makedirs(base, exist_ok=True); open(os.path.join(base, n), "wb").close()
+        self.assertIsNone(w.tag_search("tresnet", [self.r]))
+
+
+if __name__ == "__main__":
+    unittest.main()

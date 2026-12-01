@@ -250,7 +250,7 @@ def _generate(p):
 # ---- Тегер (розширення Tagger у Forge) і стан ПК для сайту
 START = time.time()
 DUR = []   # тривалості останніх генерацій, с (для середнього часу на сайті)
-TAGGER = {"sess": {}, "loaded": False, "model": "", "ok": None, "err": "", "dl": None}
+TAGGER = {"sess": {}, "loaded": False, "model": "", "ok": None, "err": "", "dl": None, "found": {}, "miss": {}, "src": {}}
 TAG_REPOS = {   # ключ моделі на сайті -> (репозиторій Hugging Face, тип, файли моделі й тегів)
     "eva02": ("SmilingWolf/wd-eva02-large-tagger-v3", "wd", ("model.onnx", "selected_tags.csv")),
     "swinv2": ("SmilingWolf/wd-swinv2-tagger-v3", "wd", ("model.onnx", "selected_tags.csv")),
@@ -264,20 +264,61 @@ def tagger_dir():
     return cfg.get("tagger_dir") or os.path.join(HERE, "models", "TaggerOnnx")
 
 
+def tag_roots():
+    """Де шукати вже наявні файли моделей: папки Forge, кеш Hugging Face (HF_HOME тощо), свої шляхи з worker.json ("tagger_search")."""
+    home = os.path.expanduser("~")
+    roots = [os.path.join(HERE, d) for d in ("models", "extensions", "cache", ".cache")]
+    for v in ("HF_HUB_CACHE", "HUGGINGFACE_HUB_CACHE"):
+        if os.environ.get(v):
+            roots.append(os.environ[v])
+    if os.environ.get("HF_HOME"):
+        roots.append(os.path.join(os.environ["HF_HOME"], "hub"))
+    roots += [os.path.join(home, ".cache", "huggingface"), os.path.join(os.environ.get("LOCALAPPDATA", home), "huggingface")]
+    roots += list(cfg.get("tagger_search") or [])
+    seen, out = set(), []
+    for r in roots:
+        k = os.path.normcase(os.path.abspath(r))
+        if k not in seen and os.path.isdir(r):
+            seen.add(k); out.append(r)
+    return out
+
+
+def tag_search(key, roots=None):
+    """Шукає готові файли моделі на диску: (шляхи, звідки) або None. Підходить і кеш Hugging Face (models--org--repo/snapshots/хеш/), і папки розширення Tagger."""
+    repo, kind, names = TAG_REPOS[key]
+    want = norm_name(TAG_FOLDER[key]); want_repo = norm_name(repo.replace("/", "--"))
+    for root in (roots if roots is not None else tag_roots()):
+        for dp, dn, fn in os.walk(root, followlinks=True):
+            if dp[len(root):].count(os.sep) >= 7:
+                dn[:] = []; continue
+            if not all(n in fn for n in names):
+                continue
+            paths = [os.path.join(dp, n) for n in names]
+            if not all(os.path.isfile(x) and os.path.getsize(x) > 0 for x in paths):
+                continue
+            tail = norm_name(" ".join(dp.replace("\\", "/").split("/")[-5:]))
+            if kind == "ml" or want in tail or want_repo in tail:   # ml-файли мають унікальні назви; wd — за назвою папки/репозиторію
+                return paths, ("кеш Hugging Face" if "models--" in dp else "знайдено на ПК") + ": " + dp
+    return None
+
+
 def tag_files(key):
-    """Шляхи (модель, теги) на диску або None. Спершу своя папка воркера, потім пошук готових файлів розширення Tagger у папці Forge."""
+    """Шляхи (модель, теги) на диску або None. Спершу папка воркера, потім уже наявні файли (розширення Tagger, кеш Hugging Face); результат запам'ятовується."""
     repo, kind, names = TAG_REPOS[key]
     own = os.path.join(tagger_dir(), TAG_FOLDER[key]); paths = [os.path.join(own, n) for n in names]
     if all(os.path.isfile(p) for p in paths):
+        TAGGER["src"][key] = "папка воркера: " + own
         return paths
-    if kind == "wd":   # розширення Tagger кладе моделі як <папка>/model.onnx + selected_tags.csv: шукаємо за назвою папки
-        want = norm_name(TAG_FOLDER[key])
-        for root in (os.path.join(HERE, "models"), os.path.join(HERE, "extensions")):
-            for dp, dn, fn in os.walk(root):
-                if dp.count(os.sep) - root.count(os.sep) > 4:
-                    dn[:] = []; continue
-                if "model.onnx" in fn and "selected_tags.csv" in fn and want in norm_name(os.path.basename(dp) + os.path.basename(os.path.dirname(dp))):
-                    return [os.path.join(dp, "model.onnx"), os.path.join(dp, "selected_tags.csv")]
+    f = TAGGER["found"].get(key)
+    if f and all(os.path.isfile(x) for x in f[0]):
+        return f[0]
+    if time.time() - TAGGER["miss"].get(key, 0) < 120:   # не гортати диск щоразу (стан ПК питає раз на 10 с)
+        return None
+    r = tag_search(key)
+    if r:
+        TAGGER["found"][key] = r; TAGGER["src"][key] = r[1]
+        return r[0]
+    TAGGER["miss"][key] = time.time()
     return None
 
 
@@ -295,7 +336,7 @@ def tag_download(key):
             if os.path.isfile(dst):
                 continue
             url = "https://huggingface.co/%s/resolve/main/%s" % (repo, n)
-            log("Тегер: завантажую %s (%s)…" % (n, repo), "cyan", "⇣ ")
+            log("Тегер: на ПК файлів нема, завантажую %s (%s)…" % (n, repo), "cyan", "⇣ ")
             req = urllib.request.Request(url, headers={"User-Agent": UA})
             with urllib.request.urlopen(req, timeout=60) as r, open(dst + ".part", "wb") as f:
                 total = int(r.headers.get("Content-Length") or 0); got = 0; shown = -1
@@ -317,6 +358,7 @@ def tag_download(key):
 
 def tag_ensure(key):
     """Повертає шляхи до файлів моделі; якщо їх нема — качає з Hugging Face (чекає до 8 хв, потім просить повторити)."""
+    TAGGER["miss"].pop(key, None)   # перед докачуванням шукаємо ще раз без кешу промахів
     p = tag_files(key)
     if p:
         return p
@@ -381,6 +423,7 @@ def tag_session(key):
     TAGGER["sess"][key] = {"sess": sess, "tags": tags, "kind": kind, "prov": sess.get_providers()[0]}
     TAGGER["loaded"] = True; TAGGER["model"] = key; TAGGER["ok"] = True; TAGGER["err"] = ""
     log("Тегер: модель %s завантажена (%s)" % (key, TAGGER["sess"][key]["prov"].replace("ExecutionProvider", "")), "green", "● ")
+    detail("Файли", TAGGER["src"].get(key) or os.path.dirname(mp), None, wrap=False)
     return TAGGER["sess"][key]
 
 
@@ -975,7 +1018,9 @@ def main():
     sync_loras(force=True)
     try:
         have = [k for k in TAG_REPOS if tag_files(k)]
-        detail("Тегер", "локально готові моделі: " + (", ".join(have) or "жодної (докачаються з Hugging Face при першому запуску)") + "  ·  папка: " + tagger_dir())
+        detail("Тегер", "локально готові моделі: " + (", ".join(have) or "жодної (докачаються з Hugging Face при першому запуску)") + "  ·  папка для нових: " + tagger_dir())
+        for k in have:
+            detail("", "%s ← %s" % (k, TAGGER["src"].get(k, "?")), "dim", wrap=False)
     except Exception as e:
         detail("Тегер", "помилка перевірки: " + short(e, 120), "yellow")
     threading.Thread(target=stats_loop, daemon=True).start()   # стан ПК для сайту (кнопка «Стан ПК»)
