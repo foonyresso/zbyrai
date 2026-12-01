@@ -218,12 +218,12 @@
     </section>
 
     <section class="view" id="vTagger" hidden>
-      <div class="b-head"><b>Тегер</b><span class="hint">Розбирає картинку на теги Danbooru моделлю на ПК (розширення Tagger у Forge). Теги можна скопіювати або одразу додати в промпт.</span></div>
+      <div class="b-head"><b>Тегер</b><span class="hint">Розбирає картинку на теги Danbooru моделлю WD/ML-Danbooru, яку запускає воркер на ПК (onnxruntime, окремо від Forge). Теги можна скопіювати або одразу додати в промпт.</span></div>
       <div class="tg-status" id="tgStatus">Перевіряю…</div>
       <h3 class="sh">1. Модель</h3>
       <div class="tg-models" id="tgModels"></div>
       <div class="tg-btns"><button type="button" id="tgLoad" title="Завантажити вибрану модель у відеокарту наперед, щоб перший розбір не чекав">⏫ Завантажити модель заздалегідь</button><button type="button" id="tgUnload" title="Вивантажити модель тегера з відеокарти, щоб звільнити пам’ять для генерації">⏬ Вивантажити з відеокарти</button></div>
-      <p class="hint">Модель вантажиться при першому розборі (до хвилини) й лишається в пам’яті відеокарти. Якщо генерації бракує пам’яті, вивантаж її кнопкою.</p>
+      <p class="hint">Перший раз воркер докачає файли моделі з Hugging Face у папку models\TaggerOnnx (потрібен інтернет на ПК; eva02 ~1.2 ГБ, тож перший раз довго). Далі модель вантажиться при розборі й лишається в пам’яті. Якщо генерації бракує пам’яті, вивантаж її кнопкою.</p>
       <h3 class="sh">2. Картинка</h3>
       <div class="tg-src"><button type="button" id="tgPick">⭳ Своє зображення</button><input type="file" id="tgFile" accept="image/*" hidden><span class="hint" id="tgRecentLbl" hidden>або одна з нещодавніх:</span></div>
       <div class="tg-recent" id="tgRecent"></div><div class="tg-prev" id="tgPrev"></div>

@@ -238,100 +238,155 @@ def _generate(p):
 # ---- Тегер (розширення Tagger у Forge) і стан ПК для сайту
 START = time.time()
 DUR = []   # тривалості останніх генерацій, с (для середнього часу на сайті)
-TAGGER = {"loaded": False, "model": "", "models": None, "models_at": 0, "ok": None, "err": ""}
-TAG_MATCH = {   # ключ моделі на сайті -> як її впізнати за назвою в розширенні (назви без розділових знаків і регістру)
-    "eva02": lambda n: "eva02" in n and "large" in n,
-    "swinv2": lambda n: "swinv2" in n and n.endswith("v3") and not n.startswith("wd14"),
-    "moat": lambda n: "moat" in n,
-    "tresnet": lambda n: "tresnet" in n,
+TAGGER = {"sess": {}, "loaded": False, "model": "", "ok": None, "err": "", "dl": None}
+TAG_REPOS = {   # ключ моделі на сайті -> (репозиторій Hugging Face, тип, файли моделі й тегів)
+    "eva02": ("SmilingWolf/wd-eva02-large-tagger-v3", "wd", ("model.onnx", "selected_tags.csv")),
+    "swinv2": ("SmilingWolf/wd-swinv2-tagger-v3", "wd", ("model.onnx", "selected_tags.csv")),
+    "moat": ("SmilingWolf/wd-v1-4-moat-tagger-v2", "wd", ("model.onnx", "selected_tags.csv")),
+    "tresnet": ("deepghs/ml-danbooru-onnx", "ml", ("TResnet-D-FLq_ema_6-30000.onnx", "classes.json")),
 }
+TAG_FOLDER = {"eva02": "wd-eva02-large-tagger-v3", "swinv2": "wd-swinv2-tagger-v3", "moat": "wd-v1-4-moat-tagger-v2", "tresnet": "ml-danbooru-tresnet-d"}
+
+
+def tagger_dir():
+    return cfg.get("tagger_dir") or os.path.join(HERE, "models", "TaggerOnnx")
+
+
+def tag_files(key):
+    """Шляхи (модель, теги) на диску або None. Спершу своя папка воркера, потім пошук готових файлів розширення Tagger у папці Forge."""
+    repo, kind, names = TAG_REPOS[key]
+    own = os.path.join(tagger_dir(), TAG_FOLDER[key]); paths = [os.path.join(own, n) for n in names]
+    if all(os.path.isfile(p) for p in paths):
+        return paths
+    if kind == "wd":   # розширення Tagger кладе моделі як <папка>/model.onnx + selected_tags.csv: шукаємо за назвою папки
+        want = norm_name(TAG_FOLDER[key])
+        for root in (os.path.join(HERE, "models"), os.path.join(HERE, "extensions")):
+            for dp, dn, fn in os.walk(root):
+                if dp.count(os.sep) - root.count(os.sep) > 4:
+                    dn[:] = []; continue
+                if "model.onnx" in fn and "selected_tags.csv" in fn and want in norm_name(os.path.basename(dp) + os.path.basename(os.path.dirname(dp))):
+                    return [os.path.join(dp, "model.onnx"), os.path.join(dp, "selected_tags.csv")]
+    return None
 
 
 def norm_name(n):
     return re.sub(r"[^a-z0-9]+", "", str(n).lower())
 
 
-TAG_PATHS = {"list": "/tagger/v1/interrogators", "run": "/tagger/v1/interrogate", "unload": "/tagger/v1/unload-interrogators", "related": [], "err": "", "at": 0}
-
-
-def tagger_paths(force=False):
-    """Шукає маршрути розширення Tagger в OpenAPI Forge (у різних версіях вони можуть відрізнятись). Кеш 2 хв; при збої лишаються типові адреси."""
-    if not force and time.time() - TAG_PATHS["at"] < 120:
-        return TAG_PATHS
-    TAG_PATHS["at"] = time.time()
+def tag_download(key):
+    """Завантажує файли моделі з Hugging Face в папку воркера (у фоні; прогрес у TAGGER['dl'])."""
+    repo, kind, names = TAG_REPOS[key]; own = os.path.join(tagger_dir(), TAG_FOLDER[key]); os.makedirs(own, exist_ok=True)
+    TAGGER["dl"] = {"key": key, "pct": 0, "err": ""}
     try:
-        paths = call(cfg["forge"] + "/openapi.json", timeout=10).get("paths", {})
-    except Exception as e:
-        TAG_PATHS["err"] = "Forge не віддав /openapi.json (%s): Forge вимкнений або запущений без --api" % short(e, 80)
-        return TAG_PATHS
-    low = {p: p.lower() for p in paths if not p.lower().startswith("/sdapi/")}   # /sdapi/v1/interrogate — це вбудований CLIP, не тегер
-    pick = lambda test, m: next((p for p, l in low.items() if test(l) and m in paths[p]), None)
-    TAG_PATHS["related"] = sorted(p for p, l in low.items() if "tag" in l or "interrog" in l)[:12]
-    lst = pick(lambda l: "interrogators" in l, "get")
-    run = pick(lambda l: l.rstrip("/").endswith("/interrogate"), "post")
-    unl = pick(lambda l: "unload" in l, "post")
-    if lst and run:
-        TAG_PATHS.update(list=lst, run=run, unload=unl or TAG_PATHS["unload"], err="")
-    else:
-        TAG_PATHS["err"] = "У Forge немає маршрутів розширення Tagger (/tagger/v1/…). " + ("Схожі маршрути: " + ", ".join(TAG_PATHS["related"]) if TAG_PATHS["related"] else "Схожих маршрутів теж немає: розширення не встановлене або не зареєструвало API.")
-    return TAG_PATHS
-
-
-def tagger_models(force=False):
-    """{ключ: точна назва моделі в розширенні або None}. Кеш 60 с. Кидає виняток, якщо розширення Tagger не відповідає."""
-    if TAGGER["models"] is not None and not force and time.time() - TAGGER["models_at"] < 60:
-        return TAGGER["models"]
-    P = tagger_paths(force)
-    try:
-        r = call(cfg["forge"] + P["list"], timeout=8)
-    except Exception as e:
-        TAGGER["ok"] = False; TAGGER["models"] = None
-        TAGGER["err"] = P["err"] or ("розширення Tagger не відповідає на %s: %s" % (P["list"], short(e, 90)))
-        raise RuntimeError(TAGGER["err"])
-    names = r.get("models") if isinstance(r, dict) else r
-    names = [str(x) for x in (names or [])]
-    TAGGER["models"] = {k: next((n for n in names if f(norm_name(n))), None) for k, f in TAG_MATCH.items()}
-    TAGGER["models_at"] = time.time(); TAGGER["ok"] = True
-    return TAGGER["models"]
-
-
-def parse_caption(cap):
-    """Відповідь Tagger: {тег: впевненість} (можливо з вкладеними групами) -> ([(тег, впевн.)], [(рейтинг, впевн.)]) за спаданням."""
-    tags, rating = {}, {}
-
-    def add(d):
-        for k, v in d.items():
-            if isinstance(v, dict):
-                add(v); continue
-            try:
-                v = float(v)
-            except Exception:
+        for i, n in enumerate(names):
+            dst = os.path.join(own, n)
+            if os.path.isfile(dst):
                 continue
-            k = str(k).strip()
-            if re.search(r"[a-z]{2,}", k):
-                k = k.replace("_", " ")
-            low = k.lower()
-            if low.startswith("rating:") or low.startswith("rating "):
-                rating[low.split(":")[-1].replace("rating ", "").strip()] = v
-            else:
-                tags[k] = max(tags.get(k, 0), v)
-    add(cap or {})
-    return sorted(tags.items(), key=lambda x: -x[1]), sorted(rating.items(), key=lambda x: -x[1])
+            url = "https://huggingface.co/%s/resolve/main/%s" % (repo, n)
+            log("Тегер: завантажую %s (%s)…" % (n, repo), "cyan", "⇣ ")
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=60) as r, open(dst + ".part", "wb") as f:
+                total = int(r.headers.get("Content-Length") or 0); got = 0; shown = -1
+                while True:
+                    chunk = r.read(1 << 20)
+                    if not chunk:
+                        break
+                    f.write(chunk); got += len(chunk)
+                    if total:
+                        TAGGER["dl"]["pct"] = int((i + got / total) / len(names) * 100)
+                        if got * 10 // total != shown:
+                            shown = got * 10 // total; detail("Прогрес", "%d%% (%d МБ з %d)" % (got * 100 // total, got >> 20, total >> 20), None, wrap=False)
+            os.replace(dst + ".part", dst)
+        TAGGER["dl"] = None
+    except Exception as e:
+        TAGGER["dl"] = {"key": key, "pct": 0, "err": short(e, 120)}
+        log("Тегер: не вдалося завантажити модель: %s" % short(e, 160), "red", "✖ ")
 
 
-def tagger_run(key, b64, threshold):
-    name = tagger_models().get(key)
-    if not name:
-        raise RuntimeError("у розширенні Tagger немає цієї моделі (%s): завантаж її у вкладці Tagger у Forge" % key)
-    r = call(cfg["forge"] + tagger_paths()["run"], {"image": b64, "model": name, "threshold": threshold, "queue": "", "name_in_queue": ""}, timeout=900)
-    TAGGER["loaded"] = True; TAGGER["model"] = key
-    return name, parse_caption((r or {}).get("caption"))
+def tag_ensure(key):
+    """Повертає шляхи до файлів моделі; якщо їх нема — качає з Hugging Face (чекає до 8 хв, потім просить повторити)."""
+    p = tag_files(key)
+    if p:
+        return p
+    th = TAGGER.get("thread")
+    if not (th and th.is_alive()):
+        TAGGER["thread"] = threading.Thread(target=tag_download, args=(key,), daemon=True); TAGGER["thread"].start()
+    t0 = time.time()
+    while TAGGER["thread"].is_alive() and time.time() - t0 < 480:
+        time.sleep(2)
+    p = tag_files(key)
+    if p:
+        return p
+    dl = TAGGER.get("dl")
+    if dl and dl.get("err"):
+        raise RuntimeError("не вдалося завантажити модель з Hugging Face: " + dl["err"])
+    raise RuntimeError("модель ще завантажується (%s%%): повтори трохи пізніше, прогрес видно у вікні воркера" % ((dl or {}).get("pct", 0)))
 
 
-def blank_b64():
+def ort_module():
+    try:
+        import onnxruntime as ort
+        return ort
+    except ImportError:
+        log("Тегер: встановлюю onnxruntime (один раз)…", "cyan", "⇣ ")
+        r = subprocess.run([sys.executable, "-m", "pip", "install", "onnxruntime", "-q", "--disable-pip-version-check"], capture_output=True, text=True, timeout=600)
+        if r.returncode != 0:
+            raise RuntimeError("немає onnxruntime і pip не зміг його встановити: " + short(r.stderr or r.stdout, 140))
+        import onnxruntime as ort
+        return ort
+
+
+def tag_session(key):
+    if key in TAGGER["sess"]:
+        return TAGGER["sess"][key]
+    ort = ort_module(); mp, tp = tag_ensure(key); repo, kind, names = TAG_REPOS[key]
+    prov = [x for x in ("CUDAExecutionProvider", "CPUExecutionProvider") if x in ort.get_available_providers()] or ["CPUExecutionProvider"]
+    try:
+        sess = ort.InferenceSession(mp, providers=prov)
+    except Exception:
+        sess = ort.InferenceSession(mp, providers=["CPUExecutionProvider"])
+    if kind == "wd":
+        import csv
+        with open(tp, encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+        tags = [(r["name"], int(r["category"])) for r in rows]
+    else:
+        with open(tp, encoding="utf-8") as f:
+            cls = json.load(f)
+        tags = [(str(t), 0) for t in (cls if isinstance(cls, list) else list(cls.values()))]
+    TAGGER["sess"][key] = {"sess": sess, "tags": tags, "kind": kind, "prov": sess.get_providers()[0]}
+    TAGGER["loaded"] = True; TAGGER["model"] = key; TAGGER["ok"] = True; TAGGER["err"] = ""
+    log("Тегер: модель %s завантажена (%s)" % (key, TAGGER["sess"][key]["prov"].replace("ExecutionProvider", "")), "green", "● ")
+    return TAGGER["sess"][key]
+
+
+def tag_prep(im, kind, shape):
+    import numpy as np
     from PIL import Image
-    buf = io.BytesIO(); Image.new("RGB", (64, 64), "white").save(buf, "PNG")
-    return base64.b64encode(buf.getvalue()).decode()
+    im = im.convert("RGBA"); bg = Image.new("RGBA", im.size, "white"); bg.alpha_composite(im); im = bg.convert("RGB")
+    if kind == "wd":   # квадрат із білими полями, розмір із моделі, канали BGR, значення 0..255, NHWC
+        size = int(shape[1]); w, h = im.size; m = max(w, h); sq = Image.new("RGB", (m, m), "white"); sq.paste(im, ((m - w) // 2, (m - h) // 2))
+        return np.expand_dims(np.asarray(sq.resize((size, size), Image.BICUBIC), dtype=np.float32)[:, :, ::-1], 0)
+    size = int(shape[2]) if len(shape) > 2 and isinstance(shape[2], int) else 448   # ML-Danbooru: RGB 0..1, NCHW
+    arr = np.asarray(im.resize((size, size), Image.BICUBIC), dtype=np.float32) / 255.0
+    return np.expand_dims(arr.transpose(2, 0, 1), 0)
+
+
+def tag_infer(key, png_bytes):
+    import numpy as np
+    from PIL import Image
+    s = tag_session(key); inp = s["sess"].get_inputs()[0]
+    out = np.asarray(s["sess"].run(None, {inp.name: tag_prep(Image.open(io.BytesIO(png_bytes)), s["kind"], inp.shape)})[0][0], dtype=np.float64)
+    if out.min() < 0 or out.max() > 1:
+        out = 1 / (1 + np.exp(-out))   # логіти -> ймовірності (ML-Danbooru)
+    tags, rating = [], []
+    for (name, cat), p in zip(s["tags"], out):
+        k = name.replace("_", " ") if re.search(r"[a-z]{2,}", name) else name
+        if cat == 9:
+            rating.append((k, float(p)))
+        elif p >= 0.05:
+            tags.append((k, float(p)))
+    return sorted(tags, key=lambda x: -x[1]), sorted(rating, key=lambda x: -x[1])
 
 
 def run_tag(p):
@@ -339,20 +394,17 @@ def run_tag(p):
         src = fetch_bytes(cfg["site"] + "/api/sd/image?id=" + p["srcId"])
     except Exception:
         raise RuntimeError("не вдалося завантажити картинку з сайту (її могло бути видалено)")
-    name, (tags, rating) = tagger_run(p["model"], base64.b64encode(src).decode(), p.get("threshold", 0.35))
-    return {"kind": "tag", "model": p["model"], "name": name, "tags": [[t, round(c, 3)] for t, c in tags[:300]], "rating": [[t, round(c, 3)] for t, c in rating[:4]]}
+    tags, rating = tag_infer(p["model"], src)
+    return {"kind": "tag", "model": p["model"], "name": TAG_FOLDER[p["model"]], "tags": [[t, round(c, 3)] for t, c in tags[:300]], "rating": [[t, round(c, 3)] for t, c in rating[:4]]}
 
 
 def run_tagctl(p):
     if p.get("action") == "unload":
-        try:
-            call(cfg["forge"] + tagger_paths()["unload"], {}, timeout=60)
-        except Exception as e:
-            raise RuntimeError("не вдалося вивантажити: %s" % short(e, 120))
-        TAGGER["loaded"] = False
+        TAGGER["sess"].clear(); TAGGER["loaded"] = False; TAGGER["model"] = ""
+        import gc; gc.collect()
         return {"kind": "tagctl", "action": "unload"}
-    name, _ = tagger_run(p["model"], blank_b64(), 0.99)   # порожня картинка змушує розширення завантажити модель
-    return {"kind": "tagctl", "action": "load", "model": p["model"], "name": name}
+    tag_session(p["model"])
+    return {"kind": "tagctl", "action": "load", "model": p["model"], "name": TAG_FOLDER[p["model"]]}
 
 
 def handle_aux(job):
@@ -402,11 +454,14 @@ def collect_stats():
         except Exception:
             FORGE_ST["ok"] = False
     s["forge"] = {"ok": FORGE_ST["ok"], "model": FORGE_ST["model"]}
+    have = {}
     try:
-        tagger_models()
+        for k in TAG_REPOS:
+            have[k] = bool(tag_files(k))
     except Exception:
-        pass
-    s["tagger"] = {"ok": TAGGER["ok"], "err": TAGGER["err"] if TAGGER["ok"] is False else "", "paths": TAG_PATHS["related"][:8], "loaded": TAGGER["loaded"], "model": TAGGER["model"], "models": ({k: bool(v) for k, v in TAGGER["models"].items()} if TAGGER["models"] else None)}
+        have = None
+    dl = TAGGER.get("dl")
+    s["tagger"] = {"ok": TAGGER["ok"] is not False, "err": TAGGER["err"], "loaded": TAGGER["loaded"], "model": TAGGER["model"], "models": have, "dl": ({"key": dl["key"], "pct": dl["pct"], "err": dl["err"]} if dl else None)}
     return s
 
 
@@ -748,10 +803,10 @@ def main():
     detail("Civitai", "ввімкнено (метадані LoRA)" if cfg.get("civitai") else "вимкнено")
     sync_loras(force=True)
     try:
-        m = tagger_models(force=True)
-        detail("Тегер", "знайдено моделей: " + (", ".join(k for k, v in m.items() if v) or "жодної з чотирьох") + "  ·  " + tagger_paths()["run"])
+        have = [k for k in TAG_REPOS if tag_files(k)]
+        detail("Тегер", "локально готові моделі: " + (", ".join(have) or "жодної (докачаються з Hugging Face при першому запуску)") + "  ·  папка: " + tagger_dir())
     except Exception as e:
-        detail("Тегер", "недоступний: " + short(e, 160), "yellow")
+        detail("Тегер", "помилка перевірки: " + short(e, 120), "yellow")
     threading.Thread(target=stats_loop, daemon=True).start()   # стан ПК для сайту (кнопка «Стан ПК»)
     print()
     down, last, next_idle = False, None, time.time() + 300
