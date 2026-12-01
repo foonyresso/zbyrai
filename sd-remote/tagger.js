@@ -37,9 +37,20 @@
   }
   function build(raw, o) { return items(raw, o).map(function (x) { return x.text; }).join(', '); }
   function plural(n) { var a = n % 100, b = n % 10; return n + (a > 10 && a < 15 ? ' тегів' : b === 1 ? ' тег' : b > 1 && b < 5 ? ' теги' : ' тегів'); }
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { MODELS: MODELS, build: build, items: items, plural: plural }; return; }
+  // Історія розборів (чисті функції; тестуються в Node): найновіші зверху, не більше max записів і не більше maxBytes у JSON
+  var HIST_MAX = 20, HIST_BYTES = 350000;
+  function histAdd(list, e, max, maxBytes) {
+    var out = [e].concat((list || []).filter(function (x) { return x && x.id !== e.id; })).slice(0, max || HIST_MAX);
+    while (out.length > 1 && JSON.stringify(out).length > (maxBytes || HIST_BYTES)) out.pop();
+    return out;
+  }
+  function histClean(v) {   // що прочитали з localStorage → лише справні записи
+    return (Array.isArray(v) ? v : []).filter(function (e) { return e && typeof e.id === 'string' && Array.isArray(e.tags) && typeof e.text === 'string' && e.ts > 0; }).slice(0, HIST_MAX);
+  }
+  function histTags(raw) { return (raw || []).filter(function (x) { return x && x[1] >= 0.2; }).map(function (x) { return [String(x[0]), Math.round(x[1] * 1000) / 1000]; }); }   // для збереження: нижче 0.2 воркер усе одно не віддає
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { MODELS: MODELS, build: build, items: items, plural: plural, histAdd: histAdd, histClean: histClean, histTags: histTags }; return; }
 
-  var host, S, raw = null, lastPing = null, srcId = '', busy = false, shown = [], expanded = false;
+  var host, S, raw = null, lastPing = null, srcId = '', busy = false, shown = [], expanded = false, hist = [], curHist = '', loadT = 0, loadAt = 0, loadTitle = '', loadSub = '';
   function save() { try { localStorage.setItem('sd_tag', JSON.stringify(S)); } catch (e) { /* не критично */ } }
   function tick(id, fn, done, fail) {   // опитування статусу задачі
     var t = setInterval(function () {
@@ -52,7 +63,7 @@
   }
   function submit(body) { return host.api('submit', { method: 'POST', body: JSON.stringify(body) }); }
   function msg(t, bad) { var m = $('tgMsg'); m.textContent = t || ''; m.classList.toggle('bad', !!bad); }
-  function setBusy(b) { busy = b; ['tgGo', 'tgLoad', 'tgUnload'].forEach(function (i) { $(i).disabled = b; }); }
+  function setBusy(b) { busy = b; ['tgGo', 'tgLoad', 'tgUnload'].forEach(function (i) { $(i).disabled = b; }); $('tgGo').classList.toggle('busy', b && !!loadT); $('tgGoT').textContent = b && loadT ? 'Розбираю…' : 'Розібрати зображення'; drawHist(); }
 
   function gb(mb) { return (mb / 1024).toFixed(1) + ' ГБ'; }
   function renderStatus() {
@@ -119,10 +130,25 @@
     var n = it.length, rt = raw.rating && raw.rating[0] ? ' · рейтинг: ' + raw.rating[0][0] + ' ' + Math.round(raw.rating[0][1] * 100) + '%' : '';
     drawTags(it); if (fresh || n) msg('Поріг ' + S.threshold.toFixed(2) + (S.banned ? ', заборонені прибрано' : '') + rt);
   }
+  // Індикатор розбору: замість старих тегів — спінер, що саме відбувається і скільки вже минуло, та «скелет» майбутніх тегів
+  function drawLoader() {
+    var box = $('tgTags'), cnt = $('tgCount'); box.textContent = ''; shown = []; cnt.hidden = true; $('tgNote').textContent = '';
+    var w = el('div', 'tg-load'); w.setAttribute('role', 'status'); var top = el('div', 'tg-lrow'); top.appendChild(el('span', 'tg-spin'));
+    var tx = el('div', 'tg-ltx'); tx.appendChild(el('b', 'tg-lt')); tx.appendChild(el('span', 'hint tg-ls')); top.appendChild(tx); w.appendChild(top);
+    var sk = el('div', 'tg-skel'); sk.setAttribute('aria-hidden', 'true'); [64, 92, 48, 110, 76, 58, 98, 70, 84, 52].forEach(function (x) { var i = el('i'); i.style.width = x + 'px'; sk.appendChild(i); }); w.appendChild(sk); box.appendChild(w);
+    paintLoader(); outBtns();
+  }
+  function paintLoader() {
+    var t = document.querySelector('#tgTags .tg-lt'), s = document.querySelector('#tgTags .tg-ls'); if (!t) return;
+    var sec = Math.max(0, Math.round((Date.now() - loadAt) / 1000)); t.textContent = loadTitle; s.textContent = loadSub + (sec >= 3 ? ' Минуло ' + sec + ' с.' : '');
+  }
+  function setStage(title, sub) { loadTitle = title; loadSub = sub || ''; paintLoader(); }
+  function startLoad(title, sub) { loadAt = Date.now(); loadTitle = title; loadSub = sub || ''; clearInterval(loadT); loadT = setInterval(paintLoader, 1000); drawLoader(); }
+  function stopLoad() { clearInterval(loadT); loadT = 0; }
   var LIMIT = 24;   // скільки чипів показувати до «+N ще»
   function drawTags(it) {
     var box = $('tgTags'), cnt = $('tgCount'); box.textContent = ''; shown = it;
-    cnt.hidden = !raw; cnt.textContent = plural(it.length);
+    cnt.hidden = !raw; cnt.textContent = plural(it.length); outBtns();
     $('tgNote').textContent = raw ? (S.sort === 'alpha' ? 'Теги відсортовано за абеткою.' : 'Теги відсортовано за впевненістю.') + ' Натисни на тег, щоб скопіювати.' : '';
     if (!raw) return box.appendChild(el('p', 'hint tg-empty', 'Тут зʼявляться теги. Останній результат зберігається в браузері.'));
     var list = expanded ? it : it.slice(0, LIMIT);
@@ -132,6 +158,7 @@
     });
     if (it.length > LIMIT) { var m = el('button', 'tg-tag tg-more', expanded ? 'згорнути' : '+' + (it.length - LIMIT) + ' ще'); m.type = 'button'; m.addEventListener('click', function () { expanded = !expanded; drawTags(shown); }); box.appendChild(m); }
   }
+  function outBtns() { ['tgCopy', 'tgToPrompt', 'tgReplace'].forEach(function (i) { $(i).disabled = !!loadT || !shown.length; }); }
   function copyText(t, ok) { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { host.toast(ok || 'Скопійовано'); }, function () { host.toast('Не вдалося скопіювати'); }); }
 
   function encode(file) {   // файл → WebP/JPEG до 1280 px (моделі тегера все одно стискають до ~448 px)
@@ -158,15 +185,64 @@
     $('tgRecBox').hidden = !list.length;
   }
 
+  // Історія розборів: кожен успішний розбір лишається в браузері (мініатюра, час, модель, поріг, теги), його можна відкрити, скопіювати, додати в промпт або повторити
+  function fmtTime(ts) { try { return new Date(ts).toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
+  function openHist(e) {
+    if (busy) return; S.model = modelBy(e.model).key; S.threshold = e.thr; save(); raw = { tags: e.tags, rating: e.rating || [] }; curHist = e.id; expanded = false;
+    try { localStorage.setItem('sd_tagraw', JSON.stringify(raw)); } catch (x) { /* не критично */ } sync(); drawHist(); msg('Відкрито розбір від ' + fmtTime(e.ts) + ': ' + modelBy(e.model).name + ', поріг ' + e.thr.toFixed(2) + '.');
+    $('tgOutT').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  function rerunHist(e) {
+    if (busy) return; S.model = modelBy(e.model).key; S.threshold = e.thr; save(); sync(); renderStatus(); choose(e.srcId, host.imgUrl({ id: e.srcId })); run(e.thumb);
+  }
+  function delHist(e) { hist = hist.filter(function (x) { return x.id !== e.id; }); if (curHist === e.id) curHist = ''; saveHist(); drawHist(); }
+  function hbtn(cls, label, icon, fn, dis) {
+    var b = el('button', cls); b.type = 'button'; b.title = label; b.setAttribute('aria-label', label); if (icon) { var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('class', 'ic'); var u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); u.setAttribute('href', '#' + icon); s.appendChild(u); b.appendChild(s); }
+    b.disabled = !!dis; b.addEventListener('click', fn); return b;
+  }
+  function drawHist() {
+    var box = $('tgHist'); box.textContent = ''; $('tgHistBox').hidden = !hist.length; $('tgHistN').textContent = hist.length ? ' · ' + hist.length : '';
+    hist.forEach(function (e) {
+      var r = el('div', 'tg-hrow' + (e.id === curHist ? ' on' : '')), th = el('button', 'tg-hth'); th.type = 'button'; th.title = 'Відкрити цей розбір'; th.setAttribute('aria-label', 'Відкрити розбір від ' + fmtTime(e.ts)); th.disabled = busy;
+      if (e.thumb) { var i = el('img'); i.src = e.thumb; i.alt = ''; th.appendChild(i); } else th.appendChild(el('span', 'tg-hno', '🖼'));
+      th.addEventListener('click', function () { openHist(e); }); r.appendChild(th);
+      var inf = el('div', 'tg-hinfo'), l1 = el('div', 'tg-h1'); l1.appendChild(el('b', null, plural(e.n))); l1.appendChild(el('span', 'hint', fmtTime(e.ts))); if (e.id === curHist) l1.appendChild(el('span', 'chip tg-cur', 'показано'));
+      inf.appendChild(l1); inf.appendChild(el('div', 'hint tg-h2', modelBy(e.model).name + ' · поріг ' + e.thr.toFixed(2))); var pv = el('div', 'tg-h3', e.text || '—'); pv.title = e.text; inf.appendChild(pv); r.appendChild(inf);
+      var act = el('div', 'tg-hact'); act.appendChild(hbtn('tg-hopen', 'Відкрити цей розбір у результаті', '', function () { openHist(e); }, busy)); act.lastChild.textContent = 'Відкрити';
+      act.appendChild(hbtn('', 'Скопіювати теги цього розбору', 'tgi-copy', function () { if (e.text) copyText(e.text, 'Теги скопійовано'); }));
+      act.appendChild(hbtn('', 'Додати ці теги в промпт', 'tgi-plus', function () { if (e.text) host.insert(e.text); }));
+      act.appendChild(hbtn('', 'Замінити промпт цими тегами', 'tgi-swap', function () { if (e.text) host.replace(e.text); }));
+      var rr = hbtn('tg-hre', 'Розібрати цю картинку ще раз з тією ж моделлю й порогом', '', function () { rerunHist(e); }, busy || !e.srcId); rr.textContent = '↻'; act.appendChild(rr);
+      act.appendChild(hbtn('tg-hdel', 'Видалити з історії', 'tgi-trash', function () { delHist(e); }));
+      r.appendChild(act); box.appendChild(r);
+    });
+  }
+
   function outText() { return shown.map(function (x) { return x.text; }).join(', '); }
-  function run() {
+  function stageFor(st) {
+    if (st.status !== 'running') return ['У черзі: позиція ' + (st.position || 1), 'Розбір почнеться, щойно ПК звільниться.'];
+    var tg = lastPing && lastPing.stats && lastPing.stats.tagger, ready = tg && tg.loaded && tg.model === S.model;
+    return ready ? ['Розбираю картинку…', 'Модель уже в пам’яті, це кілька секунд.'] : ['Завантажую модель і розбираю…', 'Модель «' + modelBy(S.model).name + '» ще не в пам’яті: перший розбір триває до хвилини, а перший раз ще й докачуються файли.'];
+  }
+  function thumbOf() {   // мініатюра вибраної картинки для історії: 96×96, обрізана по центру
+    var im = document.querySelector('#tgPrev img'); if (!im || !im.naturalWidth) return '';
+    try { var c = document.createElement('canvas'); c.width = c.height = 96; var k = Math.max(96 / im.naturalWidth, 96 / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k; c.getContext('2d').drawImage(im, (96 - w) / 2, (96 - h) / 2, w, h); return c.toDataURL('image/jpeg', 0.6); } catch (e) { return ''; }
+  }
+  function saveHist() { try { localStorage.setItem('sd_taghist', JSON.stringify(hist)); } catch (e) { hist = hist.slice(0, Math.max(1, hist.length >> 1)); try { localStorage.setItem('sd_taghist', JSON.stringify(hist)); } catch (e2) { /* не критично */ } } }
+  function pushHist(thumb, id) {
+    var it = items(raw.tags, S), ent = { id: id, ts: Date.now(), srcId: srcId, thumb: thumb, model: S.model, thr: S.threshold, n: it.length, text: it.map(function (x) { return x.text; }).join(', '), tags: histTags(raw.tags), rating: (raw.rating || []).slice(0, 1) };
+    hist = histAdd(hist, ent); curHist = id; saveHist(); drawHist();
+  }
+  function run(fixedThumb) {
     if (busy) return; if (!srcId) return msg('Спершу обери зображення: завантаж своє або натисни на одне з останніх.', true);
-    setBusy(true); msg('Надсилаю на ПК…');
+    var prev = raw, prevHist = curHist, thumb = fixedThumb || thumbOf(); raw = null; curHist = ''; msg(''); startLoad('Надсилаю зображення на ПК…', 'Зазвичай це кілька секунд.'); setBusy(true);
+    var fail = function (err) { stopLoad(); raw = prev; curHist = prevHist; setBusy(false); if (raw) { expanded = false; drawTags(items(raw.tags, S)); } else drawTags([]); msg(err + (raw ? ' Показано попередній результат.' : ''), true); };
     submit({ kind: 'tag', model: S.model, threshold: Math.min(S.threshold, 0.2), srcId: srcId }).then(function (r) {   // на ПК просимо з низьким порогом, а відсікання робить сайт, щоб повзунок працював без нового запуску
-      tick(r.id, function (st) { msg(st.status === 'running' ? 'Розбираю картинку…' : 'У черзі: позиція ' + (st.position || 1)); },
-        function (info) { setBusy(false); raw = { tags: info.tags || [], rating: info.rating || [] }; try { localStorage.setItem('sd_tagraw', JSON.stringify(raw)); } catch (e) { /* не критично */ } expanded = false; render(true); },
-        function (err) { setBusy(false); msg(err, true); });
-    }, function (e) { setBusy(false); msg(e.message, true); });
+      setStage('У черзі…', 'Чекаю відповіді ПК.');
+      tick(r.id, function (st) { var g = stageFor(st); setStage(g[0], g[1]); },
+        function (info) { stopLoad(); raw = { tags: info.tags || [], rating: info.rating || [] }; try { localStorage.setItem('sd_tagraw', JSON.stringify(raw)); } catch (e) { /* не критично */ } expanded = false; pushHist(thumb, r.id); setBusy(false); render(true); },
+        fail);
+    }, function (e) { fail(e.message); });
   }
   function ctl(action) {
     if (busy) return; setBusy(true); msg(action === 'load' ? 'Завантажую модель у відеокарту…' : 'Вивантажую модель…');
@@ -220,12 +296,14 @@
         var ae = document.activeElement || {}; if (sec.hidden || ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && /^(text|search|number)$/.test(ae.type))) return;
         var f = e.clipboardData && e.clipboardData.files && e.clipboardData.files[0]; if (f && /^image\//.test(f.type)) { e.preventDefault(); pickFile(f); }
       });
-      $('tgGo').addEventListener('click', run); $('tgLoad').addEventListener('click', function () { ctl('load'); }); $('tgUnload').addEventListener('click', function () { ctl('unload'); });
+      $('tgGo').addEventListener('click', function () { run(); }); $('tgLoad').addEventListener('click', function () { ctl('load'); }); $('tgUnload').addEventListener('click', function () { ctl('unload'); });
       $('tgCopy').addEventListener('click', function () { var t = outText(); if (!t) return host.toast('Нічого копіювати'); copyText(t, 'Теги скопійовано'); });
       $('tgReplace').addEventListener('click', function () { var t = outText(); if (!t) return host.toast('Спершу розбери зображення'); host.replace(t); });
       $('tgToPrompt').addEventListener('click', function () { var t = outText(); if (!t) return host.toast('Спершу розбери зображення'); host.insert(t); });
       try { raw = JSON.parse(localStorage.getItem('sd_tagraw') || 'null'); } catch (e) { /* не критично */ }
       if (raw && !Array.isArray(raw.tags)) raw = null;
+      hist = histClean((function () { try { return JSON.parse(localStorage.getItem('sd_taghist') || '[]'); } catch (e) { return []; } })()); if (hist[0] && localStorage.getItem('sd_tagraw') && hist[0].tags.length === histTags((function () { try { return JSON.parse(localStorage.getItem('sd_tagraw')).tags; } catch (e) { return []; } })()).length) curHist = hist[0].id; drawHist();
+      $('tgHistClear').addEventListener('click', function () { if (!hist.length || !window.confirm('Очистити всю історію розборів (' + hist.length + ')?')) return; hist = []; curHist = ''; saveHist(); drawHist(); host.toast('Історію очищено'); });
       drawTags([]); sync(); recent(); if (raw && shown.length) msg('Показано останній результат (збережений у браузері).');
     }
   };
