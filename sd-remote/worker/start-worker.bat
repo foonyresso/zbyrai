@@ -32,6 +32,12 @@ if not exist worker.json (
 )
 
 echo [3/3] Starting worker ...
+rem psutil is optional (CPU/RAM in the site's PC status panel): install it quietly if missing
+if exist "venv\Scripts\python.exe" (
+  "venv\Scripts\python.exe" -c "import psutil" 2>nul || "venv\Scripts\python.exe" -m pip install psutil -q --disable-pip-version-check 2>nul
+) else (
+  python -c "import psutil" 2>nul || python -m pip install psutil -q --disable-pip-version-check 2>nul
+)
 if exist "venv\Scripts\python.exe" (
   "venv\Scripts\python.exe" sd_worker.py
 ) else (
