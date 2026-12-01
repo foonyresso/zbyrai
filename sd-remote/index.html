@@ -225,8 +225,9 @@
       <div class="tg-btns"><button type="button" id="tgLoad" title="Завантажити вибрану модель у відеокарту наперед, щоб перший розбір не чекав">⏫ Завантажити модель заздалегідь</button><button type="button" id="tgUnload" title="Вивантажити модель тегера з відеокарти, щоб звільнити пам’ять для генерації">⏬ Вивантажити з відеокарти</button></div>
       <p class="hint">Перший раз воркер докачає файли моделі з Hugging Face у папку models\TaggerOnnx (потрібен інтернет на ПК; eva02 ~1.2 ГБ, тож перший раз довго). Далі модель вантажиться при розборі й лишається в пам’яті. Якщо генерації бракує пам’яті, вивантаж її кнопкою.</p>
       <h3 class="sh">2. Картинка</h3>
-      <div class="tg-src"><button type="button" id="tgPick">⭳ Своє зображення</button><input type="file" id="tgFile" accept="image/*" hidden><span class="hint" id="tgRecentLbl" hidden>або одна з нещодавніх:</span></div>
+      <div class="tg-drop" id="tgDrop"><div class="tg-src"><button type="button" id="tgPick">⭳ Своє зображення</button><input type="file" id="tgFile" accept="image/*" hidden><span class="hint" id="tgRecentLbl" hidden>або одна з нещодавніх:</span></div>
       <div class="tg-recent" id="tgRecent"></div><div class="tg-prev" id="tgPrev"></div>
+      <p class="hint">Або перетягни картинку сюди, або встав зі скриншота чи буфера (Ctrl+V).</p></div>
       <h3 class="sh">3. Налаштування</h3>
       <div class="tg-set">
         <div class="tg-s"><div class="tg-sh"><b>Поріг упевненості</b><span id="tgThrV"></span><button type="button" class="x rbtn" id="tgThrRec" title="Рекомендоване значення для вибраної моделі">↺</button></div><input type="range" id="tgThr" min="0.05" max="0.95" step="0.01"><p class="hint">Показувати лише теги, в яких модель упевнена не менше ніж на цей відсоток. Менший поріг: більше тегів, але й більше сміття; більший: менше, зате точніші.</p><p class="hint tg-adv" id="tgAdvice"></p></div>
