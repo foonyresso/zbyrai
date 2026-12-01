@@ -36,6 +36,15 @@ class Find(unittest.TestCase):
         finally:
             w.HERE = old_here; w.TAGGER.update(old)
 
+    @unittest.skipIf(os.name == "nt", "симлінки потребують прав на Windows")
+    def test_hf_cache_symlinks_to_blobs(self):   # справжній кеш HF: snapshots/<хеш>/файл -> ../../blobs/<хеш>
+        repo = os.path.join(self.r, "models--deepghs--ml-danbooru-onnx")
+        snap = os.path.join(repo, "snapshots", "eb905832"); os.makedirs(snap)
+        for n, b in (("TResnet-D-FLq_ema_6-30000.onnx", "b1"), ("classes.json", "b2")):
+            touch(repo, "blobs", b); os.symlink(os.path.join("..", "..", "blobs", b), os.path.join(snap, n))
+        paths, src = w.tag_search("tresnet", [self.r])
+        self.assertEqual(os.path.dirname(paths[0]), snap)
+
     def test_hf_cache_wd_by_repo_name(self):
         base = os.path.join(self.r, "models--SmilingWolf--wd-eva02-large-tagger-v3", "snapshots", "h")
         touch(base, "model.onnx"); touch(base, "selected_tags.csv")

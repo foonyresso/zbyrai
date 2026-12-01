@@ -336,7 +336,7 @@ def tag_download(key):
             if os.path.isfile(dst):
                 continue
             url = "https://huggingface.co/%s/resolve/main/%s" % (repo, n)
-            log("Тегер: на ПК файлів нема, завантажую %s (%s)…" % (n, repo), "cyan", "⇣ ")
+            log("Тегер: на ПК файлів нема (шукав у: %s), завантажую %s (%s)…" % ("; ".join(tag_roots()) or "—", n, repo), "cyan", "⇣ ")
             req = urllib.request.Request(url, headers={"User-Agent": UA})
             with urllib.request.urlopen(req, timeout=60) as r, open(dst + ".part", "wb") as f:
                 total = int(r.headers.get("Content-Length") or 0); got = 0; shown = -1
@@ -1021,6 +1021,8 @@ def main():
         detail("Тегер", "локально готові моделі: " + (", ".join(have) or "жодної (докачаються з Hugging Face при першому запуску)") + "  ·  папка для нових: " + tagger_dir())
         for k in have:
             detail("", "%s ← %s" % (k, TAGGER["src"].get(k, "?")), "dim", wrap=False)
+        if len(have) < len(TAG_REPOS):
+            detail("Шукав у", "; ".join(tag_roots()) or "(папок для пошуку нема)", "dim")
     except Exception as e:
         detail("Тегер", "помилка перевірки: " + short(e, 120), "yellow")
     threading.Thread(target=stats_loop, daemon=True).start()   # стан ПК для сайту (кнопка «Стан ПК»)
