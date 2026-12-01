@@ -10,7 +10,7 @@
 import base64, hashlib, io, json, os, re, shutil, socket, subprocess, sys, textwrap, threading, time, urllib.request, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-WORKER_VERSION = 4   # ПІДНІМАЙ на 1 при кожній зміні воркера: за цим числом воркери на ПК розуміють, що з'явилась новіша версія
+WORKER_VERSION = 5   # ПІДНІМАЙ на 1 при кожній зміні воркера: за цим числом воркери на ПК розуміють, що з'явилась новіша версія
 RESTART_CODE = 75    # код виходу «оновився, перезапусти мене» (його ловить супервізор нижче)
 LOCKED_CODE = 3      # код виходу «у цій папці вже працює інший воркер»: супервізор його не перезапускає й не відкочує оновлення
 UPDATE_SOURCES = [   # першим іде GitHub (завжди свіжий main), pages.dev — запасний; бере те, де WORKER_VERSION більший
@@ -25,9 +25,8 @@ cfg = {
     "wait_forge": True,
     # тегер: вивантажувати моделі з відеопам'яті перед генерацією й після стількох хвилин без тегування (0 — не вивантажувати за простою)
     "tagger_idle_min": 5,
-    # тегер не має «вішати» воркер: розбір довший за tagger_timeout с завершується помилкою; якщо тегер не завершив роботу за tagger_kill с, воркер перезапускається;
-    # пошук файлів моделі на диску не довший за tagger_search_s с, очікування докачки моделі не довше за tagger_dl_wait с
-    "tagger_timeout": 180, "tagger_kill": 600, "tagger_search_s": 60, "tagger_dl_wait": 90,
+    # тегер: пошук файлів моделі на диску не довший за tagger_search_s с, очікування докачки моделі не довше за tagger_dl_wait с
+    "tagger_search_s": 60, "tagger_dl_wait": 90,
     # налаштування генерації за замовчуванням (модель anima_turbo); кожне можна змінити в worker.json
     "steps": 8, "cfg": 1.4, "shift": 3, "sampler": "Euler a", "scheduler": "Beta",
     # Hires. fix (апскейл): множник приходить із сайту
@@ -216,6 +215,23 @@ def poll_next():
     nx = call(cfg["site"] + "/api/sd/next", {"wid": WORKER_ID, "forgeBusy": busy}, cfg["token"])
     wait_note(nx.get("wait") if not nx.get("job") else None, busy)
     return nx
+
+
+HEARTBEAT_S = 15   # як часто окремий потік каже сайту «ПК увімкнений»; сайт вважає воркер вимкненим після 60 с тиші
+
+
+def heartbeat_loop(stop=None):
+    """«Я живий» для сайту з окремого потоку. Сайт вважає ПК увімкненим, лише поки чув /api/sd/next за останню хвилину, а головний цикл під час
+    генерації, розбору тегером чи читання LoRA задач не питає: сайт показував «Сервер зараз не доступний», хоча воркер працював.
+    hold: лише сигнал, нову задачу сайт не віддає й поточну не чіпає."""
+    stop = stop or threading.Event()
+    while True:
+        try:
+            call(cfg["site"] + "/api/sd/next", {"wid": WORKER_ID, "hold": True}, cfg["token"], timeout=15)
+        except Exception:
+            pass   # про обрив зв'язку пише головний цикл
+        if stop.wait(HEARTBEAT_S):
+            return
 
 
 WAIT = {"msg": "", "at": 0.0}
@@ -577,8 +593,8 @@ def tag_unload(why=""):
 
 
 def tag_providers(avail):
-    """Списки провайдерів onnxruntime від кращого до запасного. CUDA: пошук алгоритмів згорток не «вичерпний» (EXHAUSTIVE, типово), а евристичний:
-    на згорткових моделях на кшталт ML-Danbooru TResNet-D перший запуск із вичерпним пошуком міг тривати хвилинами, і воркер «зависав»."""
+    """Списки провайдерів onnxruntime від кращого до запасного. CUDA: пошук алгоритмів згорток не «вичерпний» (EXHAUSTIVE, типово), а евристичний,
+    щоб перший запуск згорткової моделі не тривав довго."""
     cpu = "CPUExecutionProvider"
     out = []
     if "CUDAExecutionProvider" in avail:
@@ -594,16 +610,97 @@ def prov_name(prov):
     return first.replace("ExecutionProvider", "")
 
 
+TINY_WEIGHT = 1e-20   # ваги, менші за це за модулем, на результат не впливають (див. flush_tiny_weights)
+
+
+def pb_varint(buf, i):
+    """Число varint із protobuf: (значення, позиція після нього)."""
+    n = shift = 0
+    while True:
+        b = buf[i]; i += 1
+        n |= (b & 0x7F) << shift
+        if b < 0x80:
+            return n, i
+        shift += 7
+
+
+def pb_fields(buf, i, end):
+    """Поля protobuf-повідомлення в buf[i:end]: (номер поля, тип запису, початок значення, кінець значення)."""
+    while i < end:
+        key, i = pb_varint(buf, i)
+        wt = key & 7
+        if wt == 0:
+            s = i; i = pb_varint(buf, i)[1]
+        elif wt == 2:
+            n, s = pb_varint(buf, i); i = s + n
+        elif wt in (1, 5):
+            s = i; i += 8 if wt == 1 else 4
+        else:
+            raise ValueError("незрозумілий формат файлу моделі (protobuf, тип %d)" % wt)
+        if i > end:
+            raise ValueError("файл моделі обірваний або пошкоджений")
+        yield key >> 3, wt, s, i
+
+
+def flush_tiny_weights(buf, limit=TINY_WEIGHT):
+    """Обнуляє в моделі ONNX (bytearray, на місці) майже нульові ваги float32 і повертає, скільки їх було.
+    Навіщо: у ML-Danbooru TResNet-D 30% ваг — «денормальні» числа, менші за 1e-38 (залишок навчання). З ними процесор рахує в десятки разів
+    повільніше: розбір однієї картинки тривав від 6 с до понад хвилини з усіма зайнятими ядрами замість 0.1 с. Результат моделі від обнулення
+    не міняється. Читаються лише потрібні поля protobuf: модель → graph (7) → initializer (5) → data_type (2), float_data (4) або raw_data (9);
+    розмір файлу в пам'яті не міняється. Бібліотека onnx не потрібна."""
+    import numpy as np
+    count = 0
+    for num, wt, s, e in pb_fields(buf, 0, len(buf)):
+        if num != 7 or wt != 2:
+            continue
+        for n2, w2, s2, e2 in pb_fields(buf, s, e):
+            if n2 != 5 or w2 != 2:
+                continue
+            dtype, blocks = 0, []
+            for n3, w3, s3, e3 in pb_fields(buf, s2, e2):
+                if n3 == 2 and w3 == 0:
+                    dtype = pb_varint(buf, s3)[0]
+                elif n3 in (4, 9) and w3 == 2:
+                    blocks.append((s3, (e3 - s3) // 4))
+            if dtype != 1:   # лише float32
+                continue
+            for start, n in blocks:
+                v = np.frombuffer(buf, "<f4", n, start)
+                tiny = (v != 0) & (np.abs(v) < limit)
+                k = int(np.count_nonzero(tiny))
+                if k:
+                    v[tiny] = 0; count += k
+    return count
+
+
+def tag_model_source(path, kind):
+    """Що віддати onnxruntime: шлях до файлу, а для ML-Danbooru — модель із пам'яті з обнуленими денормальними вагами. Файл на диску не міняється."""
+    if kind != "ml":
+        return path
+    try:
+        with open(path, "rb") as f:
+            buf = bytearray(os.path.getsize(path))
+            f.readinto(buf)
+        n = flush_tiny_weights(buf)
+    except Exception as e:
+        log("Тегер: не вдалося підготувати ваги моделі (%s), відкриваю як є: розбір може бути повільним" % short(e, 100), "yellow", "⚠ ")
+        return path
+    if not n:
+        return path
+    log("Тегер: обнулено %d майже нульових ваг моделі (з ними процесор рахував би в десятки разів повільніше)" % n, "dim", "· ")
+    return bytes(buf)
+
+
 def tag_session(key):
     TAGGER["used"] = time.time()
     if key in TAGGER["sess"]:
         return TAGGER["sess"][key]
     ort = ort_module(); mp, tp = tag_ensure(key); repo, kind, names = TAG_REPOS[key]
-    sess = None
+    sess, model = None, tag_model_source(mp, kind)
     for prov in tag_providers(ort.get_available_providers()):   # від кращих налаштувань до простого CPU: збій одного варіанта не ламає розбір
         try:
             log("Тегер: створюю сесію моделі %s (%s)…" % (key, prov_name(prov)), "dim", "· ")
-            sess = ort.InferenceSession(mp, providers=prov); break
+            sess = ort.InferenceSession(model, providers=prov); break
         except Exception as e:
             log("Тегер: %s не вдалося (%s)" % (prov_name(prov), short(e, 100)), "yellow", "⚠ ")
     if sess is None:
@@ -671,68 +768,6 @@ def run_tagctl(p):
     return {"kind": "tagctl", "action": "load", "model": p["model"], "name": TAG_FOLDER[p["model"]]}
 
 
-class TagTimeout(Exception):
-    """Робота тегера триває надто довго (перший запуск моделі на цій відеокарті): задача завершується з помилкою, а воркер не зависає."""
-
-
-TAG_JOB = {"thread": None, "t0": 0.0, "warned": 0.0}
-
-
-def tag_work(fn, p, soft=None, tick=15.0):
-    """Виконує розбір / завантаження моделі тегера в окремому потоці й чекає не довше soft секунд ("tagger_timeout" у worker.json, 180 за замовчуванням).
-    Поки чекає, раз на tick секунд пише у вікні, що робота триває (мовчання виглядало як зависання). Не вклався: TagTimeout, а потік доробляє у фоні
-    (його не можна обірвати). Поки він живий, воркер не бере нових задач (tag_background_busy), а якщо він не закінчився за "tagger_kill" секунд, воркер
-    сам перезапускається, щоб звільнити відеокарту."""
-    soft = float(soft if soft is not None else cfg.get("tagger_timeout") or 180)
-    box = {}
-
-    def target():
-        try:
-            box["r"] = fn(p)
-        except BaseException as e:   # навіть SystemExit/KeyboardInterrupt у потоці не мають вбити воркер мовчки
-            box["e"] = e
-    th = threading.Thread(target=target, daemon=True); th.start()
-    t0 = last = time.time()
-    while th.is_alive():
-        th.join(min(1.0, tick))
-        now = time.time()
-        if th.is_alive() and now - t0 >= soft:
-            TAG_JOB.update(thread=th, t0=t0, warned=0.0)
-            raise TagTimeout("Тегер не відповів за %d с: ймовірно, перший запуск цієї моделі на відеокарті (підготовка CUDA) триває довго. Воркер доробляє це у фоні й не бере нових задач, поки не закінчить; повтори за кілька хвилин або обери іншу модель" % soft)
-        if th.is_alive() and now - last >= tick:
-            last = now; log("Тегер: працює вже %d с…" % (now - t0), "dim", "· ")
-    if "e" in box:
-        raise box["e"]
-    return box["r"]
-
-
-def tag_background_busy(now=None):
-    """True, поки потік тегера, що не вклався в час, ще працює: нові задачі не беремо (відеокарта зайнята). Якщо він висить довше за "tagger_kill" с,
-    воркер перезапускається. Викликається з головного циклу перед опитуванням сайту."""
-    th = TAG_JOB["thread"]
-    if not th:
-        return False
-    now = time.time() if now is None else now
-    if not th.is_alive():
-        TAG_JOB.update(thread=None); log("Тегер: фонова робота завершилась, беру задачі далі", "green", "● ")
-        return False
-    age = now - TAG_JOB["t0"]
-    if age >= float(cfg.get("tagger_kill") or 600):
-        hard_restart("Тегер завис більш ніж на %d хв: перезапускаю воркер, щоб звільнити відеокарту" % (age // 60))
-    if now - TAG_JOB["warned"] >= 60:
-        TAG_JOB["warned"] = now; log("Тегер ще працює у фоні (%d с): нових задач не беру, поки він не закінчить" % age, "yellow", "… ")
-    return True
-
-
-def hard_restart(why):
-    """Аварійний перезапуск: під супервізором код RESTART_CODE (він одразу запустить воркер знову), інакше воркер просто завершується."""
-    log(why, "red", "✖ ")
-    try:
-        sys.stdout.flush()
-    finally:
-        os._exit(RESTART_CODE if os.environ.get("SD_WORKER_CHILD") == "1" else 1)
-
-
 def handle_aux(job):
     """Службові задачі без картинки: розбір на теги (tag) і керування моделлю тегера (tagctl)."""
     p = job["params"]; t0 = time.time()
@@ -741,8 +776,8 @@ def handle_aux(job):
     detail("Модель", "%s%s" % (p.get("model", "—"), ("  ·  поріг %s" % p["threshold"]) if p.get("threshold") else ""))
     try:
         with GPU_LOCK:   # одна важка задача на відеокарті: генерація чекає, поки це скінчиться
-            data = tag_work(run_tag if p.get("kind") == "tag" else run_tagctl, p)
-        log("Готово за %d с%s" % (time.time() - t0, ("  ·  тегів: %d" % len(data["tags"])) if data.get("tags") is not None else ""), "green", "✔ ")
+            data = (run_tag if p.get("kind") == "tag" else run_tagctl)(p)
+        log("Готово за %.1f с%s" % (time.time() - t0, ("  ·  тегів: %d" % len(data["tags"])) if data.get("tags") is not None else ""), "green", "✔ ")
         out = {"id": job["id"], "data": data}
     except Exception as e:
         log("Помилка тегера через %d с: %s" % (time.time() - t0, short(e, 200)), "red", "✖ ")
@@ -1271,9 +1306,9 @@ def main():
     updating = AUTO_UPDATE and os.environ.get("SD_WORKER_CHILD") == "1"   # оновлюємось лише під супервізором, який нас перезапустить
     if updating:
         auto_update()
+    threading.Thread(target=heartbeat_loop, daemon=True).start()   # «ПК увімкнений» для сайту, навіть поки йде довга робота
     log("Воркер запущено (Ctrl+C щоб зупинити)", "green", "● ")
     detail("Версія", "%d%s" % (WORKER_VERSION, "  ·  самооновлення раз на %s хв" % cfg["update_every"] if updating else "  ·  самооновлення вимкнено"))
-    detail("Тегер", "розбір не довший за %s с (потім помилка, а не зависання); якщо тегер завис на %s с, воркер перезапускається" % (cfg.get("tagger_timeout") or 180, cfg.get("tagger_kill") or 600), "dim", wrap=False)
     detail("Черга", "одна важка задача за раз: генерація й розбір тегером не йдуть разом, друга чекає" + ("" if cfg.get("wait_forge", True) else "  ·  ручну генерацію у Forge не чекаю"), "dim", wrap=False)
     detail("Сайт", cfg["site"]); detail("Forge", cfg["forge"])
     d = forge_outdir()
@@ -1296,12 +1331,6 @@ def main():
     next_update = time.time() + cfg["update_every"] * 60
     while True:
         sync_loras()
-        if tag_background_busy():   # тегер ще доробляє у фоні довгий перший запуск: відеокарта зайнята, нових задач не беремо (сайту лише даємо знати, що ПК живий)
-            try:
-                call(cfg["site"] + "/api/sd/next", {"wid": WORKER_ID, "hold": True}, cfg["token"])
-            except Exception:
-                pass
-            time.sleep(cfg["poll"]); continue
         try:
             nx = poll_next()
             job = nx.get("job")
