@@ -230,6 +230,7 @@
         <symbol id="tgi-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" fill="currentColor"/></symbol>
         <symbol id="tgi-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 12.5l3 3 5-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
         <symbol id="tgi-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 8V6.5A2.5 2.5 0 0013.5 4h-7A2.5 2.5 0 004 6.5v7A2.5 2.5 0 006.5 16H8" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+        <symbol id="tgi-swap" viewBox="0 0 24 24"><path d="M4 8h13m-3.5-3.5L17 8l-3.5 3.5M20 16H7m3.5-3.5L7 16l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
         <symbol id="tgi-plus" viewBox="0 0 24 24"><path d="M5 7h9M5 12h9M5 17h5M18 13v8m-4-4h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
         <symbol id="tgi-tag" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="7.5" cy="8.5" r="1.4" fill="currentColor"/></symbol>
       </defs></svg>
@@ -272,7 +273,7 @@
         </div>
         <section class="tg-card tg-a-out" aria-labelledby="tgOutT">
           <div class="tg-ch tg-och"><h3 class="tg-h" id="tgOutT"><svg class="ic"><use href="#tgi-tag"/></svg>Результат розбору</h3><span class="tg-count" id="tgCount" hidden></span>
-            <div class="tg-obtns"><button type="button" id="tgCopy"><svg class="ic"><use href="#tgi-copy"/></svg>Копіювати</button><button type="button" id="tgToPrompt"><svg class="ic"><use href="#tgi-plus"/></svg>Додати в промпт</button></div></div>
+            <div class="tg-obtns"><button type="button" id="tgCopy"><svg class="ic"><use href="#tgi-copy"/></svg>Копіювати</button><button type="button" id="tgToPrompt" title="Дописати теги в кінець промпта, який уже є"><svg class="ic"><use href="#tgi-plus"/></svg>Додати в промпт</button><button type="button" id="tgReplace" title="Стерти поточний промпт і вставити замість нього ці теги"><svg class="ic"><use href="#tgi-swap"/></svg>Замінити в промпті</button></div></div>
           <div class="tg-tags" id="tgTags"></div>
           <p class="hint tg-msg" id="tgMsg" role="status"></p>
           <p class="hint tg-note" id="tgNote"></p>
@@ -283,7 +284,9 @@
       <form method="dialog"><button class="close" title="Закрити" aria-label="Закрити">×</button></form>
       <h2>Заборонені теги</h2>
       <label class="tg-chk tg-banchk"><input type="checkbox" id="tgBanned"><span><b>Прибирати заборонені теги</b> (<span id="tgBanCount"></span>)<br><span class="hint">Теги, які ламають зображення: кадрування (full body, portrait…), фони, водяні знаки, цензура, телефон/камера, «painting (medium)» тощо.</span></span></label>
-      <p class="hint tg-banlist" id="tgBanList"></p>
+      <div class="tg-banadd"><input type="text" id="tgBanIn" maxlength="200" placeholder="Новий тег (кілька через кому)" aria-label="Новий заборонений тег" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="done"><button type="button" id="tgBanAdd" class="tg-primary">Додати</button></div>
+      <div class="tg-banchips" id="tgBanChips"></div>
+      <div class="tg-banfoot"><span class="hint">Зміни зберігаються в цьому браузері й одразу діють на розбір.</span><button type="button" id="tgBanReset" title="Відновити список, який був за замовчуванням">↺ Повернути стандартні</button></div>
     </dialog>
     <section class="view" id="vIdeas" hidden>
       <div class="b-head"><b>Ідеї з Civitai</b><span class="hint">Шукай англійською за тегами через кому (з’являються підказки, як у промпті): шукаються картинки, у яких є всі ці теги Civitai. Клік по картинці відкриває дані генерації; іконка копіює промпт.</span></div>

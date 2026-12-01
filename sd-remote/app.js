@@ -239,6 +239,11 @@
     S.prompt = cur + t; edP.set(S.prompt); save(); if (window.SDBuilder) SDBuilder.refresh(); toast('Додано в промпт: ' + t);
   }
 
+  function replaceText(t) {   // заміна всього промпта (на відміну від insertText, що дописує в кінець)
+    var had = PT.segments(S.prompt).length;
+    S.prompt = t; edP.set(S.prompt); save(); if (window.SDBuilder) SDBuilder.refresh(); toast(had ? 'Промпт замінено тегами (було тегів: ' + had + ')' : 'Додано в порожній промпт');
+  }
+
   function applyTemplate(d) {
     Object.keys(d).forEach(function (k) { S[k] = JSON.parse(JSON.stringify(d[k])); });
     S.tab = 'gen'; fillEditors(); syncForm(); syncLayout(); SDLoras.render(); save();
@@ -313,7 +318,7 @@
   SDLinks.init({ state: S, save: save, toast: toast });
   if (window.SDAiPrompts) SDAiPrompts.init({ toast: toast });
   if (window.SDIdeas) SDIdeas.init({ toast: toast });
-  if (window.SDTagger) SDTagger.init({ api: api, toast: toast, jobs: function () { return S.jobs; }, imgUrl: imgUrl, insert: insertText, refreshPing: ping });
+  if (window.SDTagger) SDTagger.init({ api: api, toast: toast, jobs: function () { return S.jobs; }, imgUrl: imgUrl, insert: insertText, replace: replaceText, refreshPing: ping });
   if (window.SDStats) SDStats.init({ refreshPing: ping });
   SDTplUI.init({ list: function () { return S.templates; }, set: function (l) { S.templates = l; save(); }, capture: function () { return SDTemplates.capture(S); }, apply: applyTemplate, toast: toast });
   syncLayout();   // модулі вже готові: застосувати відкриту вкладку (LoRA, Перемалювання)
