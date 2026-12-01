@@ -62,7 +62,7 @@
     if (tg && tg.dl) return set(tg.dl.err ? 'bad' : 'warn', tg.dl.err ? 'Не вдалося завантажити модель: ' + tg.dl.err : 'Воркер качає файли моделі «' + modelBy(tg.dl.key).name + '»: ' + tg.dl.pct + '% (це робиться один раз)');
     var m = tg && tg.loaded ? modelBy(tg.model) : null;
     set(m ? 'ok' : 'warn', (m ? 'Модель у відеокарті: ' + m.name + ' — завантажена' : 'Жодна модель тегера зараз не в пам\u2019яті (завантажиться при першому запуску: до хвилини, а перший раз ще й докачаються файли)') + ' · дані воркера ' + age + ' с тому');
-    MODELS.forEach(function (x) { var c = $('tgM_' + x.key); if (!c) return; var av = !tg || !tg.models || tg.models[x.key] !== false;   // false = файлів моделі на ПК ще нема c.classList.toggle('na', !av); c.querySelector('.tg-na').hidden = av; c.querySelector('.tg-loaded').hidden = !(tg && tg.loaded && tg.model === x.key); });
+    MODELS.forEach(function (x) { var c = $('tgM_' + x.key); if (!c) return; var av = !tg || !tg.models || tg.models[x.key] !== false; c.classList.toggle('na', !av); c.querySelector('.tg-na').hidden = av; c.querySelector('.tg-loaded').hidden = !(tg && tg.loaded && tg.model === x.key); });
   }
 
   function renderModels() {
