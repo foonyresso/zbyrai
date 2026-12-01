@@ -109,15 +109,18 @@ def forge_body(p, with_ad=True):
 
 
 def pack(png):
-    """WebP із якістю, що знижується, доки base64 не влізе в ліміт сайту (~1.4 МБ)."""
+    """WebP якості не нижче 90 (95, 92, 90). Якщо base64 усе одно не влізає в ліміт сайту (~1.4 МБ), зменшуємо розмір на 10% за крок, але не якість."""
     try:
         from PIL import Image
         im = Image.open(io.BytesIO(png)).convert("RGB")
-        for q in (92, 85, 78, 70, 60, 50):
-            buf = io.BytesIO(); im.save(buf, "WEBP", quality=q)
-            b64 = base64.b64encode(buf.getvalue()).decode()
-            if len(b64) < 1_400_000:
-                return b64, "image/webp"
+        for _ in range(8):
+            for q in (95, 92, 90):
+                buf = io.BytesIO(); im.save(buf, "WEBP", quality=q)
+                b64 = base64.b64encode(buf.getvalue()).decode()
+                if len(b64) < 1_400_000:
+                    return b64, "image/webp"
+            log("WebP не влізає в ліміт сайту, зменшую розмір на 10%", "yellow", "⚠ ")
+            im = im.resize((max(64, int(im.width * 0.9)), max(64, int(im.height * 0.9))), Image.LANCZOS)
         return b64, "image/webp"
     except Exception:
         return base64.b64encode(png).decode(), "image/png"
