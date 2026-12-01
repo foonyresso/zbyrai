@@ -58,10 +58,11 @@
     if (!p || !p.online) return set('bad', 'ПК вимкнено або воркер не запущений: тегер зараз недоступний.');
     if (!st) return set('warn', 'Воркер ще не передав стан (онови start-worker.bat і перезапусти воркер).');
     var age = Math.max(0, Math.round((Date.now() - st.ts) / 1000));
-    if (tg && tg.ok === false) return set('bad', (tg.err || 'Розширення Tagger у Forge не відповідає.') + (tg.paths && tg.paths.length && !/Схожі/.test(tg.err || '') ? ' Знайдені маршрути: ' + tg.paths.join(', ') : ''));
+    if (tg && tg.ok === false) return set('bad', tg.err || 'Тегер на ПК недоступний.');
+    if (tg && tg.dl) return set(tg.dl.err ? 'bad' : 'warn', tg.dl.err ? 'Не вдалося завантажити модель: ' + tg.dl.err : 'Воркер качає файли моделі «' + modelBy(tg.dl.key).name + '»: ' + tg.dl.pct + '% (це робиться один раз)');
     var m = tg && tg.loaded ? modelBy(tg.model) : null;
-    set(m ? 'ok' : 'warn', (m ? 'Модель у відеокарті: ' + m.name + ' — завантажена' : 'Жодна модель тегера зараз не завантажена (завантажиться при першому запуску; це займає до хвилини)') + ' · дані воркера ' + age + ' с тому');
-    MODELS.forEach(function (x) { var c = $('tgM_' + x.key); if (!c) return; var av = !tg || !tg.models || tg.models[x.key] !== false; c.classList.toggle('na', !av); c.querySelector('.tg-na').hidden = av; c.querySelector('.tg-loaded').hidden = !(tg && tg.loaded && tg.model === x.key); });
+    set(m ? 'ok' : 'warn', (m ? 'Модель у відеокарті: ' + m.name + ' — завантажена' : 'Жодна модель тегера зараз не в пам\u2019яті (завантажиться при першому запуску: до хвилини, а перший раз ще й докачаються файли)') + ' · дані воркера ' + age + ' с тому');
+    MODELS.forEach(function (x) { var c = $('tgM_' + x.key); if (!c) return; var av = !tg || !tg.models || tg.models[x.key] !== false;   // false = файлів моделі на ПК ще нема c.classList.toggle('na', !av); c.querySelector('.tg-na').hidden = av; c.querySelector('.tg-loaded').hidden = !(tg && tg.loaded && tg.model === x.key); });
   }
 
   function renderModels() {
@@ -70,7 +71,7 @@
       var c = el('label', 'tg-model'); c.id = 'tgM_' + m.key; var r = el('input'); r.type = 'radio'; r.name = 'tgModel'; r.value = m.key; r.checked = S.model === m.key;
       r.addEventListener('change', function () { S.model = m.key; S.threshold = m.rec; save(); sync(); });
       var h = el('div', 'tg-mh'); h.appendChild(el('b', null, m.name)); h.appendChild(el('span', 'chip', m.size)); h.appendChild(el('span', 'chip tg-tagc', m.tag));
-      var na = el('span', 'chip tg-na', 'немає в розширенні'); na.hidden = true; h.appendChild(na); var ld = el('span', 'chip tg-loaded', '● завантажена'); ld.hidden = true; h.appendChild(ld);
+      var na = el('span', 'chip tg-na', 'файлів на ПК ще нема: докачаються при першому запуску'); na.hidden = true; h.appendChild(na); var ld = el('span', 'chip tg-loaded', '● завантажена'); ld.hidden = true; h.appendChild(ld);
       c.appendChild(r); var b = el('div', 'tg-mb'); b.appendChild(h); b.appendChild(el('p', 'hint', m.desc)); c.appendChild(b); box.appendChild(c);
     });
   }
