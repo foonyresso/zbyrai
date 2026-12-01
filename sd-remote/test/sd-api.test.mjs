@@ -244,10 +244,75 @@ await test('воркер, що завершив задачу, нічого не 
   assert.equal(row(a).status, 'done'); assert.notEqual(row(a).image, null);
 });
 
+await test('hold: воркер зайнятий у фоні лише подає «живий» сигнал, задачу не отримує і нічого не скидає', async () => {
+  const wid = 'a'.repeat(16);
+  const a = await submit('anya'), b = await submit('vasya');
+  assert.equal((await take({ wid })).job.id, a);                           // a у роботі
+  const h = await take({ wid, hold: true });                               // той самий воркер каже «зайнятий»: його задачу не скидаємо
+  assert.equal(h.job, null); assert.equal(h.hold, true);
+  assert.equal(row(a).status, 'running'); assert.equal(row(b).status, 'queued');
+  await done(a);
+  assert.equal((await take({ wid, hold: true })).job, null);               // навіть вільного воркера hold не годує задачами
+  assert.equal(row(b).status, 'queued');
+  assert.equal((await take({ wid })).job.id, b);                           // звичайне питання працює як раніше
+  db.sql.prepare("UPDATE meta SET v=? WHERE k='alive'").run(Date.now() - 50000);
+  await take({ wid, hold: true });                                         // hold оновлює «живий» сигнал, і сайт не вважає ПК вимкненим
+  assert.ok(Date.now() - db.sql.prepare("SELECT v FROM meta WHERE k='alive'").get().v < 5000);
+});
+
 await test('wid і forgeBusy з поганими значеннями ігноруються, але чергу не ламають', async () => {
   await submit('anya');
   const nx = await take({ wid: "x'; DROP TABLE jobs;--", forgeBusy: 'yes' });
   assert.ok(nx.job); assert.equal(db.sql.prepare("SELECT COUNT(*) n FROM jobs").get().n, 1);
+});
+
+
+// ---- Запобіжники від вічного блокування черги
+const ago = (id, ms) => db.sql.prepare('UPDATE jobs SET updated=? WHERE id=?').run(Date.now() - ms, id);
+
+await test('задача, взята до цієї логіки (нема запису про воркера), не тримає чергу довше хвилини', async () => {
+  const a = await submit('anya'), b = await submit('vasya');
+  db.sql.prepare("UPDATE jobs SET status='running', updated=? WHERE id=?").run(Date.now() - 5000, a);   // воркер старої версії взяв і зник
+  assert.equal((await take({ wid: 'a'.repeat(16) })).job, null);           // щойно взяту не чіпаємо
+  ago(a, 90 * 1000);
+  const nx = await take({ wid: 'a'.repeat(16) });                          // хвилина минула: покинута
+  assert.equal(nx.job.id, b); assert.equal(row(a).status, 'error');
+  assert.match((await status(a)).error, /перезапущено/);
+});
+
+await test('старий воркер без wid: його покинута задача скидається, коли він знову просить задачу (після хвилини)', async () => {
+  const a = await submit('anya'), b = await submit('vasya');
+  assert.equal((await take()).job.id, a);                                  // воркер без wid взяв a і був перезапущений
+  assert.equal((await take()).job, null);                                  // хвилини ще не минуло
+  ago(a, 90 * 1000);
+  assert.equal((await take()).job.id, b); assert.equal(row(a).status, 'error');
+});
+
+await test('задачу іншого воркера (відомий власник) не скидаємо, поки не спливе таймаут 10 хв', async () => {
+  const A = 'a'.repeat(16), B = 'b'.repeat(16);
+  const a = await submit('anya'), b = await submit('vasya');
+  assert.equal((await take({ wid: A })).job.id, a);
+  ago(a, 5 * 60 * 1000);                                                   // іде довго, але воркер A живий (генерація може тривати)
+  assert.equal((await take({ wid: B })).job, null); assert.equal(row(a).status, 'running');
+  ago(a, 11 * 60 * 1000);
+  assert.equal((await take({ wid: B })).job.id, b); assert.equal(row(a).status, 'error');
+});
+
+await test('wait: сайт каже воркеру, скільки задач чекає і чи є виконувана', async () => {
+  assert.deepEqual((await take()).wait, { queued: 0, running: 0 });        // порожня черга
+  const a = await submit('anya'), b = await submit('vasya');
+  const first = await take({ wid: 'c'.repeat(16) });
+  assert.equal(first.job.id, a); assert.equal(first.wait, undefined);      // задачу віддано: пояснення не потрібне
+  const second = await take({ wid: 'd'.repeat(16) });
+  assert.equal(second.job, null); assert.deepEqual(second.wait, { queued: 1, running: 1 });
+  await done(a);
+  assert.equal((await take({ wid: 'd'.repeat(16) })).job.id, b);
+});
+
+await test('wait при forgeBusy: у черзі лише розбір, нічого не виконується: queued 1, running 0', async () => {
+  prepSrc(); await submitTag('anya');
+  const nx = await take({ forgeBusy: true });
+  assert.equal(nx.job, null); assert.deepEqual(nx.wait, { queued: 1, running: 0 });
 });
 
 console.log(failed ? `\n${failed} не пройдено` : '\nУсі перевірки пройдено');
