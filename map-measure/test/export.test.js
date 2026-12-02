@@ -48,5 +48,13 @@ test('плитки ×2: картинка вдвічі більша, плиток
 });
 test('без CARTO: жодне джерело не вимагає ключа', () => { Object.values(X.SOURCES).forEach(s => assert.ok(!/cartocdn|carto\.com/.test(s.url))); });
 test('схема «Вулиці» (Esri) вміщується з масштабом max', () => assert.ok(!X.plan({ south: 50.44, north: 50.46, west: 30.50, east: 30.54 }, { src: 'street', zoom: 'max' }).overLimit));
+test('типова ділянка (екран 1300×800 на масштабі 17): z18 і z19 дозволені для Esri-карт', () => {
+  const dLng = 1300 / (256 * Math.pow(2, 17)) * 360, dLat = 800 / (256 * Math.pow(2, 17)) * 360 * Math.cos(50.45 * Math.PI / 180);
+  const b = { south: 50.45 - dLat / 2, north: 50.45 + dLat / 2, west: 30.52 - dLng / 2, east: 30.52 + dLng / 2 };
+  ['sat', 'street', 'topo'].forEach(src => [17, 18, 19].forEach(z => { const p = X.plan(b, { src, zoom: z, fmt: 'png', overlays: ['bnd', 'road'] }); assert.ok(!p.overLimit, src + ' z' + z + ' заблоковано: ' + p.tilesUnique + ' > ' + p.maxTiles); assert.strictEqual(p.pieces, 1); }));
+  assert.ok(!X.plan(b, { src: 'osm', zoom: 18, fmt: 'png' }).overLimit);
+  assert.ok(X.plan(b, { src: 'osm', zoom: 19, fmt: 'png' }).overLimit); // схема OSM: ліміт плиток (масове завантаження заборонене)
+  assert.strictEqual(X.plan(b, { src: 'street', zoom: 'max', fmt: 'png' }).zoom, 19);
+});
 console.log(failed ? `\n${failed} не пройдено` : '\nУсі перевірки пройдено');
 process.exit(failed ? 1 : 0);

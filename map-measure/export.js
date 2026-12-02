@@ -11,6 +11,7 @@
   const note = t => { $('exNote').textContent = t; toast(t); };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { /* не критично */ } };
 
+  let why = '';
   const grp = L.layerGroup().addTo(map);
   let rect = null, drawing = false, abort = null;
   const fmtLL = (lat, lng) => lat.toFixed(5) + ', ' + lng.toFixed(5);
@@ -90,14 +91,16 @@
     $('exOverList').textContent = MM.overlayKeys && MM.overlayKeys().length ? MM.overlayKeys().map(k => X.SOURCES[k].name).join(', ') : 'немає';
     const info = $('exInfo'), go = $('exGo'), pv = $('exPreview');
     pv.disabled = !P.bounds; $('exClear').disabled = !P.bounds;
-    if (!P.bounds) { info.innerHTML = '<span class="sub">Ділянки ще немає: натисни «Виділити на карті» й протягни прямокутник.</span>'; go.disabled = true; return; }
+    if (!P.bounds) { info.innerHTML = '<span class="sub">Ділянки ще немає: натисни «Виділити на карті» й протягни прямокутник.</span>'; go.disabled = false; $('exWhy').hidden = true; $('exFit').hidden = true; return; }
     const b = P.bounds, pl = planNow(), w = C.dist({ lat: (b.south + b.north) / 2, lng: b.west }, { lat: (b.south + b.north) / 2, lng: b.east }), h = C.dist({ lat: b.south, lng: b.west }, { lat: b.north, lng: b.west });
     const g = pl.grid, warn = [];
     // підбір найбільшого масштабу, за якого ділянка вміщується в ліміт плиток
     let fit = 0; if (pl.overLimit) for (let z = pl.zoom - 1; z >= 3; z--) if (X.area(P.bounds, z).tiles <= pl.maxTiles) { fit = z; break; }
     $('exFit').hidden = !fit; $('exFit').dataset.z = fit; $('exFit').textContent = 'Підібрати масштаб ' + fit;
     const osm = pl.layers.includes('osm');
-    if (pl.overLimit) warn.push(`Ділянка завелика: ${pl.tilesUnique} плиток, а можна не більше ${pl.maxTiles}. ` + (osm ? 'Для «Схеми (OSM)» ліміт малий, бо OpenStreetMap забороняє масове завантаження плиток; ліміт залежить від розміру ділянки й масштабу (чим більший масштаб, тим менша ділянка влізе). ' : '') + (fit ? `Що робити: натисни «Підібрати масштаб ${fit}»` : 'Що робити: зменш ділянку') + (osm ? ', або вибери «Вулиці», «Супутник» чи «Топо» (там ліміт більший).' : ' чи зменш ділянку.'));
+    why = '';
+    if (pl.overLimit) why = (`Ділянка завелика: ${pl.tilesUnique} плиток, а можна не більше ${pl.maxTiles}. ` + (osm ? 'Для «Схеми (OSM)» ліміт малий, бо OpenStreetMap забороняє масове завантаження плиток; ліміт залежить від розміру ділянки й масштабу (чим більший масштаб, тим менша ділянка влізе). ' : '') + (fit ? `Що робити: натисни «Підібрати масштаб ${fit}»` : 'Що робити: зменш ділянку') + (osm ? ', або вибери «Вулиці», «Супутник» чи «Топо» (там ліміт більший).' : ' чи зменш ділянку.'));
+    if (why) warn.push(why);
     else if (pl.tilesTotal > 3000) warn.push(`Це довго: ≈ ${pl.tilesTotal} плиток. Можна скасувати будь-коли.`);
     if (pl.partRamBytes > 600 * 1048576) warn.push('Одна частина потребує багато пам\'яті, на слабкому ПК чи в Safari може не вийти: обери менший розмір картинки.');
     if (pl.zoom >= 18 && P.src === 'sat') warn.push('У багатьох місцях супутникових знімків немає на найбільшому наближенні (сірі плитки): перевір кнопкою «Перевірити центр».');
@@ -109,8 +112,10 @@
       <div>Файлів: <b>${pl.pieces}</b>${pl.pieces > 1 ? ` (${g.cols}×${g.rows}, кожен до ${g.pw}×${g.ph})` : ''} · плиток карти: ${pl.tilesTotal}</div>
       <div>Пам'ять на один файл: ≈ ${X.fmtBytes(pl.partRamBytes)} · розмір на диску ≈ ${X.fmtBytes(pl.estBytes)} (орієнтовно)</div>
       ${warn.map(t => `<div class="warn">${t}</div>`).join('')}`;
-    go.disabled = pl.overLimit || !!abort;
-    go.title = pl.overLimit ? 'Не можна: ділянка завелика, дивись підказку над параметрами' : 'Завантажити плитки, зібрати картинку й зберегти файл';
+    // кнопка лишається активною: на завеликій ділянці клік показує причину, а не мовчить
+    go.disabled = !!abort;
+    $('exWhy').hidden = !why; $('exWhy').textContent = why ? 'Не можу створити картинку. ' + why : '';
+    go.title = why ? 'Ділянка завелика для цього масштабу: клік покаже причину й що робити' : 'Завантажити плитки, зібрати картинку й зберегти файл';
   }
 
   $('exFit').onclick = () => { P.zoom = $('exFit').dataset.z; $('exZoom').value = P.zoom; save(); update(); };
@@ -143,9 +148,10 @@
   const unload = e => { e.preventDefault(); e.returnValue = ''; };
   $('exCancel').onclick = () => { if (abort) abort.abort(); };
   $('exGo').onclick = async () => {
-    if (!P.bounds || abort) return;
+    if (abort) return;
+    if (!P.bounds) return note('Спершу виділи ділянку: «Виділити на карті» або «Взяти поточний вигляд».');
     const pl = planNow();
-    if (pl.overLimit) return;
+    if (pl.overLimit) { note('Не можу створити картинку. ' + why); $('exWhy').scrollIntoView({ block: 'nearest' }); return; }
     if (pl.tilesTotal > 3000 && !confirm(`Потрібно ≈ ${pl.tilesTotal} плиток і чимало часу. Продовжити?`)) return;
     if (pl.pieces > 1 && P.multi === 'files' && !confirm(`Буде завантажено ${pl.pieces} окремих файлів. Браузер може запитати дозвіл на кілька завантажень. Продовжити?`)) return;
     abort = new AbortController(); update();

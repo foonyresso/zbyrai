@@ -145,7 +145,8 @@
     <button id="exFit" title="Знизити масштаб карти до найбільшого, за якого ділянка вміщується в ліміт плиток" hidden>Підібрати масштаб</button>
     <button id="exPreview" title="Завантажити плитки навколо центру ділянки на вибраному масштабі, щоб побачити, чи є там знімки" disabled>Перевірити центр</button>
     <canvas id="exCanvas" width="512" height="512" hidden title="Центр ділянки на вибраному масштабі"></canvas>
-    <button id="exGo" class="primary" title="Завантажити плитки, зібрати картинку й зберегти файл" disabled>Створити картинку</button>
+    <div class="warn-box" id="exWhy" role="alert" hidden></div>
+    <button id="exGo" class="primary" title="Завантажити плитки, зібрати картинку й зберегти файл">Створити картинку</button>
     <button id="exCancel" title="Зупинити створення; уже збережені файли залишаються" hidden>Скасувати</button>
     <div id="exProgBox" hidden><progress id="exProg" max="100" value="0" title="Хід створення картинки"></progress><div class="hint" id="exProgTxt"></div></div>
     <p class="hint" id="exNote"></p>

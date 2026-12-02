@@ -12,3 +12,4 @@
 .fab button.on { background: var(--accent-glow); border-color: var(--accent); color: var(--accent-hi); }
 /* картки точок і результату не ховаємо під відкритим меню */
 @media (min-width: 761px) { body.zb-panel .route, body.zb-panel #info { left: 430px; } }
+#exWhy { color: #ffb4a8; background: rgba(224, 90, 70, .12); border: 1px solid rgba(224, 90, 70, .5); border-radius: 8px; padding: 8px 10px; font-size: 13px; line-height: 1.45; }
