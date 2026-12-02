@@ -40,13 +40,13 @@ test('масштаб «max»: схема OSM вміщується в ліміт 
   assert.strictEqual(s.zoom, 19); assert.ok(!s.overLimit);
   const huge = X.plan({ south: 40, north: 55, west: 20, east: 45 }, { src: 'sat', zoom: 'max', fmt: 'png' }); assert.ok(!huge.overLimit && huge.zoom < 19);
 });
-test('плитки ×2 (CARTO): картинка вдвічі більша, плиток стільки ж', () => {
+test('плитки ×2: картинка вдвічі більша, плиток стільки ж', () => {
   const b = { south: 50.44, north: 50.45, west: 30.50, east: 30.52 };
-  const one = X.plan(b, { src: 'osm', zoom: 17, fmt: 'png' }), two = X.plan(b, { src: 'cvoy', zoom: 17, fmt: 'png' });
-  assert.ok(Math.abs(two.area.w - 2 * one.area.w) <= 1 && Math.abs(two.area.h - 2 * one.area.h) <= 1); assert.strictEqual(two.tilesUnique, one.tilesUnique); assert.strictEqual(two.area.ts, 512);
-  const t = X.tilesOf(two.area, two.grid.parts[0]); assert.ok(t.every(q => q.dx > -512 && q.dx < two.area.w && q.dy > -512 && q.dy < two.area.h));
-  assert.ok(X.tileUrl('cvoy', 17, 1, 2).endsWith('/rastertiles/voyager/17/1/2@2x.png'));
-  assert.ok(!X.plan({ south: 50.44, north: 50.46, west: 30.50, east: 30.54 }, { src: 'cvoy', zoom: 'max' }).overLimit);
+  const one = X.area(b, 17), two = X.area(b, 17, 2);
+  assert.ok(Math.abs(two.w - 2 * one.w) <= 1 && Math.abs(two.h - 2 * one.h) <= 1); assert.strictEqual(two.tiles, one.tiles); assert.strictEqual(two.ts, 512);
+  const g = X.grid(two.w, two.h, 4096), t = X.tilesOf(two, g.parts[0]); assert.ok(t.every(q => q.dx > -512 && q.dx < two.w && q.dy > -512 && q.dy < two.h));
 });
+test('без CARTO: жодне джерело не вимагає ключа', () => { Object.values(X.SOURCES).forEach(s => assert.ok(!/cartocdn|carto\.com/.test(s.url))); });
+test('схема «Вулиці» (Esri) вміщується з масштабом max', () => assert.ok(!X.plan({ south: 50.44, north: 50.46, west: 30.50, east: 30.54 }, { src: 'street', zoom: 'max' }).overLimit));
 console.log(failed ? `\n${failed} не пройдено` : '\nУсі перевірки пройдено');
 process.exit(failed ? 1 : 0);

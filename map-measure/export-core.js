@@ -6,14 +6,12 @@
   var SOURCES = {
     sat: { name: 'Супутник', url: ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', credit: 'Знімки © Esri, Maxar, Earthstar Geographics', maxTiles: 12000, bytesPx: 2.2 },
     osm: { name: 'Схема', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', credit: '© OpenStreetMap', maxTiles: 300, bytesPx: 0.3 }, // OSM забороняє масове завантаження: лише невеликі ділянки (кілька екранів)
-    cvoy: { exportOnly: true, scale: 2, name: 'Схема чітка (CARTO, ×2)', url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png', credit: '© CARTO, © OpenStreetMap contributors', maxTiles: 1500, bytesPx: 0.15 }, // плитки 512 пкс: удвічі чіткіший текст на тому ж масштабі
     topo: { name: 'Топо', url: ESRI + 'World_Topo_Map/MapServer/tile/{z}/{y}/{x}', credit: 'Карта © Esri, HERE, Garmin, FAO, NOAA, USGS, OpenStreetMap', maxTiles: 12000, bytesPx: 1 },
     street: { name: 'Вулиці', url: ESRI + 'World_Street_Map/MapServer/tile/{z}/{y}/{x}', credit: 'Карта © Esri, HERE, Garmin, OpenStreetMap', maxTiles: 12000, bytesPx: 0.6 },
     // шари поверх основної карти (прозорі плитки)
     bnd: { overlay: true, name: 'Кордони й місця', url: ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', credit: 'Кордони © Esri', maxTiles: 12000, bytesPx: 0.3 },
     road: { overlay: true, name: 'Дороги', url: ESRI + 'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', credit: 'Дороги © Esri', maxTiles: 12000, bytesPx: 0.3 },
-    sea: { overlay: true, name: 'Назви морів', url: ESRI + 'Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}', credit: 'Моря © Esri', maxTiles: 12000, bytesPx: 0.2 },
-    lbl: { overlay: true, name: 'Назви міст і країн (CARTO)', url: 'https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}.png', credit: '© CARTO, © OpenStreetMap', maxTiles: 600, bytesPx: 0.2 }
+    sea: { overlay: true, name: 'Назви морів', url: ESRI + 'Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}', credit: 'Моря © Esri', maxTiles: 12000, bytesPx: 0.2 }
   };
   // пресети розміру однієї картинки: сторона й площа (канвас браузера: до ~16к по стороні, ~268 Мпкс у Chrome, менше в Safari/на телефонах)
   var SIZES = { safe: 4096, mid: 8192, max: 16384 };
