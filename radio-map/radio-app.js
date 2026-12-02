@@ -21,8 +21,8 @@
     setStatus('Завантажую станції…', false, true);
     try {
       var r = await RadioApi.load(force, function (n) { setStatus('Завантажую станції… ' + (n / 1048576).toFixed(1).replace('.', ',') + ' МБ', false, true); });
-      RM.all = R.prepareAll(r.list); RM.fillFilters(); RM.apply(); RM.afterFavChange(); RadioMap.fadeIn();
-      RM.fillData('Станцій з координатами: ' + RM.all.length.toLocaleString('uk') + '. Оновлено ' + R.fmtAge(Date.now() - r.t) + (r.fromCache ? ' (з кешу браузера)' : '') + '.' + (r.stale ? ' Свіжі дані не вдалося отримати: ' + r.error : ''));
+      RM.all = R.prepareAll(r.list); RM.geo = RM.all.stats; RM.geo.total = r.list.length; $('approxN').textContent = RM.geo.approx ? '(' + RM.geo.approx + ')' : ''; RM.fillFilters(); RM.apply(); RM.afterFavChange(); RadioMap.fadeIn();
+      RM.fillData('Станцій з координатами: ' + r.list.length.toLocaleString('uk') + ', показується ' + RM.all.length.toLocaleString('uk') + '. Координати звірено з країною: виправлено ' + (RM.geo.swapped + RM.geo.flipped) + ' (поміняно місцями ' + RM.geo.swapped + ', знак ' + RM.geo.flipped + '), сумнівних ' + RM.geo.approx + ' (приховані, доки не ввімкнеш у «Фільтрах»), відкинуто ' + RM.geo.rejected + '. Оновлено ' + R.fmtAge(Date.now() - r.t) + (r.fromCache ? ' (з кешу браузера)' : '') + '.' + (r.stale ? ' Свіжі дані не вдалося отримати: ' + r.error : ''));
       setStatus(r.stale ? 'Не вдалося оновити базу, показано збережену.' : '');
       if (r.stale) setTimeout(function () { setStatus(''); }, 5000);
     } catch (e) { setStatus('Не вдалося завантажити станції: ' + e.message + '.', true); }
@@ -54,7 +54,7 @@
   // плеєр
   function showPlayer() {
     var s = cur; if (!s) return; $('player').hidden = false;
-    $('pName').textContent = s.n;
+    $('pName').textContent = s.n; $('pName').title = 'Координати: ' + s.lat.toFixed(3) + ', ' + s.lng.toFixed(3) + (s.g ? (s.g === 1 ? ' (у базі широта й довгота були переплутані)' : s.g === 2 ? ' (у базі був хибний знак)' : ' (у базі хибні: ' + s.olat + ', ' + s.olng + '; станцію поставлено біля центру країни)') : '');
     $('pMeta').textContent = [s.c, s.t.split(',').slice(0, 3).join(', '), s.b ? s.b + ' кбіт/с' : '', s.k].filter(Boolean).join(' · ');
     var site = $('pSite'); if (/^https?:\/\//i.test(s.h)) { site.href = s.h; site.hidden = false; } else site.hidden = true;
     favBtn(); showTitle();

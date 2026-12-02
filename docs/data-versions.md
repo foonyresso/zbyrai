@@ -31,7 +31,7 @@
 
 ## Радіокарта (`radio-map/`)
 - `rm_fav` (localStorage) і файл обраного: `{ kind: 'zbyrai-radio-favorites', v: 1, saved, stations: [{ id (uuid Radio Browser), n, u (адреса потоку), lat, lng, c, cc, t (теги через кому), l, b, k, h, f, v, hls }] }`; імпорт читає також просто масив таких записів; станції зливаються за `id` без дублів.
-- `rm_state` (вигляд карти, тип карти `layer`, фільтри `f`), `rm_settings` (`proxy`: шаблон адреси з `{url}`, `vol`), `rm_bad` (`{ id: час }`, живе три доби), `rm_panel`, `rm_servers` (кеш списку серверів на добу). Кеш станцій: IndexedDB `rm_cache`, ключ `stations`, `v: 1`, на добу.
+- `rm_state` (вигляд карти, тип карти `layer`, фільтри `f` з `approx`, `v: 3`: типова карта Esri топо), `rm_settings` (`proxy`: шаблон адреси з `{url}`, `vol`), `rm_bad` (`{ id: час }`, живе три доби), `rm_panel`, `rm_servers` (кеш списку серверів на добу). Кеш станцій: IndexedDB `rm_cache`, ключ `stations`, `v: 1`, на добу.
 
 ## Карта світу (`world-map/`, раніше «Вимірювач на карті», папка `map-measure/`)
 - Перейменування: інструмент став «Картою світу», папка `world-map/`; `map-measure/index.html` перенаправляє на нову. Ключі localStorage (`mm_*`) і формати не змінювались, збережені налаштування читаються як раніше.

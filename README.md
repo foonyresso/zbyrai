@@ -84,6 +84,7 @@ node tools/sync-theme.mjs         # після змін у shared/theme.css он
 node pattern-maker/test/fold.test.js   # тести математики Конструктор візерунків (потрібен лише Node)
 node pattern-maker/test/fx.test.js     # тести ефектів Конструктор візерунків
 node radio-map/test/radio.test.js       # тести Радіокарти
+node radio-map/test/geo.test.js         # тести перевірки координат станцій
 node world-map/test/measure.test.js    # тести Карти світу (вимірювання)
 node world-map/test/export.test.js     # тести Карти світу (знімок ділянки)
 node loot-forge/test/loot.test.js      # тести Кузня луту

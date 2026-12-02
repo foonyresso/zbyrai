@@ -35,7 +35,7 @@
     fill($('fCountry'), R.countBy(RM.all, 'cc', false, 'c').filter(function (r) { return r.key; }), f.cc, 'Усі країни');
     fill($('fTag'), R.countBy(RM.all, 't', true).slice(0, 120), f.tag, 'Усі жанри');
     fill($('fLang'), R.countBy(RM.all, 'l', true).slice(0, 80), f.lang, 'Усі мови');
-    $('fBr').value = String(f.minBr || 0); $('fHttps').checked = !!f.httpsOnly; $('fFav').checked = !!f.favOnly; $('fBad').checked = !!f.hideBad; $('sq').value = f.q || '';
+    $('fBr').value = String(f.minBr || 0); $('fHttps').checked = !!f.httpsOnly; $('fFav').checked = !!f.favOnly; $('fBad').checked = !!f.hideBad; $('fApprox').checked = !!f.approx; $('sq').value = f.q || '';
   };
   var timer = 0;
   $('sq').oninput = function () { clearTimeout(timer); timer = setTimeout(function () { f.q = $('sq').value; RM.apply(); }, 200); };
@@ -45,7 +45,8 @@
   $('fHttps').onchange = function (e) { f.httpsOnly = e.target.checked; RM.apply(); };
   $('fFav').onchange = function (e) { f.favOnly = e.target.checked; RM.apply(); };
   $('fBad').onchange = function (e) { f.hideBad = e.target.checked; RM.apply(); };
-  $('btnReset').onclick = function () { Object.assign(f, { q: '', cc: '', tag: '', lang: '', minBr: 0, httpsOnly: RadioPlayer.pageHttps, favOnly: false, hideBad: true }); RM.fillFilters(); RM.apply(); };
+  $('fApprox').onchange = function (e) { f.approx = e.target.checked; RM.apply(); };
+  $('btnReset').onclick = function () { Object.assign(f, { q: '', cc: '', tag: '', lang: '', minBr: 0, httpsOnly: RadioPlayer.pageHttps, favOnly: false, hideBad: true, approx: false }); RM.fillFilters(); RM.apply(); };
   $('btnRandom').onclick = function () {
     if (!RM.filtered.length) return RM.toast('Немає станцій для вибору');
     var s = RM.filtered[Math.floor(Math.random() * RM.filtered.length)]; RM.onStation(s, true);

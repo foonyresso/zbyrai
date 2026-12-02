@@ -6,7 +6,7 @@
   var RM = window.RM = {};
   RM.state = Object.assign({ view: [35, 15, 2], layer: 'topo', f: {} }, read(K.state, {}));
   if (RM.state.v !== 3) { RM.state.layer = 'topo'; RM.state.v = 3; } // типова карта: Esri, топо; раніше збережений вибір скидається один раз
-  RM.state.f = Object.assign({ q: '', cc: '', tag: '', lang: '', minBr: 0, httpsOnly: RadioPlayer.pageHttps, favOnly: false, hideBad: true }, RM.state.f);
+  RM.state.f = Object.assign({ q: '', cc: '', tag: '', lang: '', minBr: 0, httpsOnly: RadioPlayer.pageHttps, favOnly: false, hideBad: true, approx: false }, RM.state.f);
   RM.settings = Object.assign({ proxy: '', vol: 0.8 }, read(K.set, {}));
   RM.favs = (read(K.fav, []) || []).filter(function (s) { return s && s.id && s.u; });
   RM.favSet = {}; RM.favs.forEach(function (s) { RM.favSet[s.id] = 1; });

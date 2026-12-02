@@ -82,6 +82,7 @@
     <label class="chk" title="Лише потоки з https: їх браузер дозволяє на цій сторінці; http-потоки на https-сторінці блокуються"><input type="checkbox" id="fHttps" title="Лише https-потоки"> Лише https-потоки</label>
     <label class="chk" title="Показати на карті тільки станції з «Обраного»"><input type="checkbox" id="fFav" title="Лише обране"> Лише обране</label>
     <label class="chk" title="Ховати станції, що вже не заграли в цьому браузері за останні три доби"><input type="checkbox" id="fBad" title="Ховати мертві потоки, які вже пробував"> Ховати потоки, що не заграли</label>
+    <label class="chk" title="У базі в багатьох станцій хибні координати (наприклад, нідерландська стоїть у Сибіру). Якщо точка не збігається з країною станції, її приховано; з цим перемикачем вона з'явиться біля центру країни"><input type="checkbox" id="fApprox" title="Показати станції з сумнівним положенням"> Показати й сумнівні за положенням <span id="approxN"></span></label>
     <button id="btnReset" title="Прибрати пошук і всі фільтри">Скинути фільтри</button>
     <div class="hint">Станції без підтримуваного формату (HLS у браузерах без підтримки) не показуються.</div>
   </section>
@@ -129,6 +130,7 @@
 <script src="./zb-ui.js"></script>
 <script src="./vendor/leaflet.js"></script>
 <script src="./export-core.js"></script>
+<script src="./radio-geo.js"></script>
 <script src="./radio-core.js"></script>
 <script src="./radio-api.js"></script>
 <script src="./radio-player.js"></script>

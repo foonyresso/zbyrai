@@ -26,12 +26,22 @@
   }
   // готує запис до роботи: координати на карті, рядок для пошуку, ознака https
   function prepare(s) {
+    if (s.g === undefined) { // перевірка координат за країною (radio-geo.js): міняє місцями широту й довготу, виправляє знак, сумнівні ставить біля центру країни
+      s.olat = s.lat; s.olng = s.lng;
+      var G = root.RadioGeo, r = G ? G.fix(s.id, s.cc, s.c, s.lat, s.lng) : { lat: s.lat, lng: s.lng, g: 0 };
+      s.lat = r.lat; s.lng = r.lng; s.g = r.g;
+    }
     var m = mercator(s.lat, s.lng);
     s.x = m.x; s.y = m.y; s.https = isHttps(s.u);
     s.q = (s.n + ' ' + s.c + ' ' + s.t.replace(/,/g, ' ') + ' ' + s.l + ' ' + s.k).toLowerCase();
     return s;
   }
-  function prepareAll(list) { return list.map(prepare); }
+  // готує всі; відкинуті (g = 4: нулі, поза межами) не повертає; out.stats = { fixed, swapped, flipped, approx, rejected }
+  function prepareAll(list) {
+    var out = [], st = { swapped: 0, flipped: 0, approx: 0, rejected: 0 };
+    list.forEach(function (s) { prepare(s); if (s.g === 4) st.rejected++; else { if (s.g === 1) st.swapped++; else if (s.g === 2) st.flipped++; else if (s.g === 3) st.approx++; out.push(s); } });
+    out.stats = st; return out;
+  }
 
   // фільтр: f = { q, cc, tag, lang, minBr, httpsOnly, favOnly, favSet, hideBad, bad, noHls }
   function filter(list, f) {
@@ -44,6 +54,7 @@
       if (f.minBr && s.b < f.minBr) continue;
       if (f.httpsOnly && !s.https) continue;
       if (f.noHls && s.hls) continue;
+      if (!f.approx && s.g === 3) continue; // сумнівне положення: лише за перемикачем
       if (f.favOnly && !(f.favSet && f.favSet[s.id])) continue;
       if (f.hideBad && f.bad && f.bad[s.id]) continue;
       var ok = true;
