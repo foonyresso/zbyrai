@@ -36,7 +36,7 @@
   };
   RadioMap.on('pick', function (c) {
     if (c.n === 1) return RM.onStation(c.st, false);
-    if (!RadioMap.fitCluster(c) || RadioMap.map().getZoom() >= 17) showGroup(c);
+    if (!RadioMap.fitCluster(c) || RadioMap.map().getZoom() >= RadioMap.map().getMaxZoom() - 1) showGroup(c);
   });
   var hoverQ = null, hoverRaf = 0; // підказку під курсором оновлюємо не частіше за кадр
   RadioMap.on('hover', function (c, pt) { hoverQ = [c, pt]; if (!hoverRaf) hoverRaf = requestAnimationFrame(function () { hoverRaf = 0; showHover(hoverQ[0], hoverQ[1]); }); });

@@ -5,13 +5,14 @@
   var BASE = Object.keys(SRC).filter(function (k) { return !SRC[k].overlay && !SRC[k].exportOnly; });
 
   function init(el, view, layer) {
-    map = L.map(el, { zoomControl: false, minZoom: 2, maxZoom: 18, zoomAnimation: true, markerZoomAnimation: false, worldCopyJump: false, attributionControl: true,
+    map = L.map(el, { zoomControl: false, minZoom: 2, maxZoom: 19, zoomAnimation: true, markerZoomAnimation: false, worldCopyJump: false, attributionControl: true,
       maxBounds: [[-85, -180], [85, 180]], maxBoundsViscosity: 1 }).setView([view[0], view[1]], view[2]);
-    BASE.forEach(function (k) { tiles[k] = L.tileLayer(SRC[k].url, { maxZoom: 18, maxNativeZoom: SRC[k].native, subdomains: SRC[k].subdomains || 'abc', attribution: SRC[k].credit, noWrap: true, updateWhenZooming: false, keepBuffer: 3 });
+    BASE.forEach(function (k) { tiles[k] = L.tileLayer(SRC[k].url, { maxZoom: 19, maxNativeZoom: SRC[k].native, subdomains: SRC[k].subdomains || 'abc', attribution: SRC[k].credit, noWrap: true, updateWhenZooming: false, keepBuffer: 3 });
       tiles[k].on('loading', function () { if (cur === k) loadCb(true); }).on('load', function () { if (cur === k) loadCb(false); }); });
     map.attributionControl.setPosition('topright');
     L.control.zoom({ position: 'bottomright', zoomInTitle: 'Наблизити', zoomOutTitle: 'Віддалити' }).addTo(map);
     canvas = L.DomUtil.create('canvas', 'rm-canvas leaflet-zoom-animated', map.getPanes().overlayPane); ctx = canvas.getContext('2d');
+    map.on('zoomend', function () { if (map.getZoom() > map.getMaxZoom()) map.setZoom(map.getMaxZoom()); }); // якщо зум дійшов після зміни джерела
     map.on('moveend resize', schedule); // zoomend теж дає moveend: один перемал на рух
     map.on('zoomanim', function (e) { animateZoom(e.center, e.zoom); }); // під час плавного зуму полотно масштабується ціле, без перемалювання
     map.on('click', function (e) { var it = hit(e.containerPoint); if (it) handlers.pick(it); });
@@ -26,6 +27,7 @@
     if (!tiles[k]) k = 'street';
     Object.keys(tiles).forEach(function (t) { if (map.hasLayer(tiles[t])) map.removeLayer(tiles[t]); });
     cur = k; loadCb(false); tiles[k].addTo(map).bringToBack();
+    map.setMaxZoom(SRC[k].native || 19); // не даємо наблизити далі за те, що віддає джерело: без порожніх плиток; зум знижується сам
     return SRC[k];
   }
   function setStations(l) { list = l; schedule(); }
@@ -75,7 +77,7 @@
   function fitCluster(c) {
     var a = [R.yToLat(c.maxY), R.xToLng(c.minX)], b = [R.yToLat(c.minY), R.xToLng(c.maxX)];
     if (Math.abs(c.maxX - c.minX) < 1e-6 && Math.abs(c.maxY - c.minY) < 1e-6) return false; // усі в одній точці: масштаб не допоможе
-    map.fitBounds([a, b], { padding: [60, 60], maxZoom: 18 });
+    map.fitBounds([a, b], { padding: [60, 60], maxZoom: map.getMaxZoom() });
     return true;
   }
   window.RadioMap = {

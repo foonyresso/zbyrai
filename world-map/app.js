@@ -31,10 +31,12 @@
   }
   L.control.zoom({ position: 'bottomright', zoomInTitle: 'Наблизити', zoomOutTitle: 'Віддалити' }).addTo(map);
   const SRC_BASE = {}; Object.keys(tiles).forEach(k => { SRC_BASE[k] = SRC[k]; });
+  map.on('zoomend', () => { if (map.getZoom() > map.getMaxZoom()) map.setZoom(map.getMaxZoom()); }); // якщо зум дійшов після зміни джерела
   const grp = L.layerGroup().addTo(map);
   function setLayer(n) {
     Object.values(tiles).forEach(t => map.hasLayer(t) && map.removeLayer(t));
     S.layer = tiles[n] ? n : 'sat'; tiles[S.layer].addTo(map).bringToBack();
+    map.setMaxZoom(SRC[S.layer].native || 19); // далі, ніж віддає джерело, не наблизити (інакше порожні плитки); якщо зум більший, він знижується сам
     buildMapMenu();
     save();
   }
