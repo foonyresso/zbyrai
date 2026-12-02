@@ -1,7 +1,7 @@
 // Що тут: виконання експорту ділянки карти: завантаження плиток (паралельно, з повторами), складання кожної частини на полотні, кодування в PNG/JPG/WebP, видача окремими файлами або ZIP. Лише браузер. Пам'ять: одночасно одне полотно однієї частини.
 (function (root) {
   var X = root.ExportCore, Z = root.ZipCore;
-  var DELAY = { osm: 150 }; // пауза (мс) після кожного мережевого запиту до сервера, що просить бути обережним
+  var DELAY = 150; // пауза (мс) після кожного мережевого запиту до волонтерського сервера (polite)
   var BG = '#2a2f36';            // колір плитки, якої немає
   var CACHE_MAX = 150;           // плиток у пам'яті (≈ 40 МБ): сусідні частини ділять крайні плитки
   var cache = new Map();
@@ -24,8 +24,8 @@
     for (var a = 0; a < 4; a++) {
       if (signal.aborted) throw aborted();
       try {
-        var r = await fetch(url, { signal: signal, mode: 'cors', cache: src === 'osm' ? 'force-cache' : 'default' }); // OSM: беремо з кешу браузера, якщо плитка вже була
-        if (DELAY[src]) await sleep(DELAY[src]);
+        var r = await fetch(url, { signal: signal, mode: 'cors', cache: X.SOURCES[src].polite ? 'force-cache' : 'default' }); // волонтерські сервери: беремо з кешу браузера, якщо плитка вже була
+        if (X.SOURCES[src].polite) await sleep(DELAY);
         if (r.status === 404 || r.status === 400) { st.ok++; return null; }
         if (!r.ok) throw new Error('HTTP ' + r.status);
         var bmp = await createImageBitmap(await r.blob());
@@ -43,7 +43,7 @@
 
   // o: { base, multi: 'zip'|'files', credit, quality, signal, onProgress(info), deliver(blob, name) } → { pieces, missing, bytes }
   async function run(pl, o) {
-    var a = pl.area, signal = o.signal, st = { ok: 0, fail: 0, err: '' }, conc = pl.layers.indexOf('osm') >= 0 ? 2 : 6, mime = X.FMT[pl.fmt].mime;
+    var a = pl.area, signal = o.signal, st = { ok: 0, fail: 0, err: '' }, conc = pl.polite ? 2 : 6, mime = X.FMT[pl.fmt].mime;
     var total = pl.tilesTotal, done = 0, missing = 0, bytes = 0, entries = [], t0 = Date.now();
     var info = function (piece, phase) { if (o.onProgress) o.onProgress({ piece: piece, pieces: pl.pieces, done: done, total: total, phase: phase, elapsed: Date.now() - t0 }); };
     try {
@@ -68,7 +68,7 @@
             if (done % 4 === 0) info(pi + 1, 'tiles');
           }
         }));
-        if ((o.credit || pl.layers.indexOf('osm') >= 0) && part.ox + part.w === a.w && part.oy + part.h === a.h) {
+        if ((o.credit || pl.polite) && part.ox + part.w === a.w && part.oy + part.h === a.h) {
           var fs = Math.max(12, Math.min(48, Math.round(a.w / 90))), txt = pl.layers.map(function (k) { return X.SOURCES[k].credit; }).join(' · ');
           ctx.font = fs + 'px sans-serif'; ctx.textBaseline = 'bottom'; ctx.textAlign = 'right';
           var tw = ctx.measureText(txt).width;

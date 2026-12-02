@@ -8,8 +8,8 @@
   $('btnCircle').onclick = () => {
     const r = parseFloat($('cRad').value);
     if (!(r > 0)) return toast('Вкажи радіус у км');
-    MM.onClick = e => {
-      MM.onClick = null; document.getElementById('map').style.cursor = '';
+    MM.clickOverride = e => {
+      MM.clickOverride = null; document.getElementById('map').style.cursor = '';
       const pts = C.circlePts(e.latlng.wrap(), r * 1000, 72);
       S.shapes.push({ type: 'polygon', pts: pts.map(p => ({ lat: +p.lat.toFixed(6), lng: +p.lng.toFixed(6) })) }); S.cur = S.shapes.length - 1; render();
       return true;

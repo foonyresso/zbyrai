@@ -59,5 +59,15 @@ test('типова ділянка (екран 1300×800 на масштабі 17
   assert.ok(!X.plan(b, { src: 'street', zoom: 19, fmt: 'png' }).soft);
   assert.strictEqual(X.plan(b, { src: 'street', zoom: 'max', fmt: 'png' }).zoom, 19);
 });
+test('джерела карт: групи, найбільший масштаб, адреси без ключів', () => {
+  const base = Object.keys(X.SOURCES).filter(k => !X.SOURCES[k].overlay);
+  assert.ok(base.length >= 8); base.forEach(k => { const o = X.SOURCES[k]; assert.ok(['sat', 'scheme', 'topo'].includes(o.group) && o.native >= 10 && o.desc && o.credit, k); assert.ok(/^https:\/\//.test(o.url) && !/key|token|apikey/i.test(o.url), k); });
+  const b = { south: 50.45, north: 50.46, west: 30.5, east: 30.52 };
+  const r = X.plan(b, { src: 'relief', zoom: 19, fmt: 'png' }); assert.strictEqual(r.zoom, 13); assert.strictEqual(r.zClamped, 13);
+  assert.strictEqual(X.plan(b, { src: 'otm', zoom: 'max', fmt: 'png' }).zoom, 17);
+  assert.strictEqual(X.plan(b, { src: 'sat', zoom: 19, fmt: 'png', overlays: ['bnd'] }).zClamped, 0);
+  assert.ok(X.plan(b, { src: 'cyclo', zoom: 19, fmt: 'png' }).polite); assert.ok(!X.plan(b, { src: 'natgeo', zoom: 16, fmt: 'png' }).polite);
+  assert.ok(X.tileUrl('osmfr', 3, 1, 2).startsWith('https://a.tile.openstreetmap.fr/osmfr/3/1/2'));
+});
 console.log(failed ? `\n${failed} не пройдено` : '\nУсі перевірки пройдено');
 process.exit(failed ? 1 : 0);

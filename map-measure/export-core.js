@@ -3,11 +3,18 @@
   var TS = 256, MAXLAT = 85.05112878;
   // джерела плиток (ті самі адреси, що в app.js); maxTiles — запобіжник, щоб не навантажувати сервер
   var ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+  var OSMF = 'OpenStreetMap contributors';
+  // група: sat | scheme | topo; native — найбільший масштаб, де є плитки (вище картинка буде пустою); polite — сервер волонтерський: понад softTiles лише після підтвердження, качаємо обережно
   var SOURCES = {
-    sat: { name: 'Супутник', url: ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', credit: 'Знімки © Esri, Maxar, Earthstar Geographics', maxTiles: 12000, bytesPx: 2.2 },
-    osm: { name: 'Схема', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', credit: '© OpenStreetMap', maxTiles: 2000, softTiles: 300, bytesPx: 0.3 }, // OSM просить не качати масово: понад softTiles лише після підтвердження, обережно (2 запити, паузи); maxTiles — запобіжник
-    topo: { name: 'Топо', url: ESRI + 'World_Topo_Map/MapServer/tile/{z}/{y}/{x}', credit: 'Карта © Esri, HERE, Garmin, FAO, NOAA, USGS, OpenStreetMap', maxTiles: 12000, bytesPx: 1 },
-    street: { name: 'Вулиці', url: ESRI + 'World_Street_Map/MapServer/tile/{z}/{y}/{x}', credit: 'Карта © Esri, HERE, Garmin, OpenStreetMap', maxTiles: 12000, bytesPx: 0.6 },
+    sat: { group: 'sat', name: 'Супутник Esri', url: ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', credit: 'Знімки © Esri, Maxar, Earthstar Geographics', native: 19, maxTiles: 12000, bytesPx: 2.2, desc: 'Супутникові знімки Esri World Imagery: найбільше наближення' },
+    osm: { group: 'scheme', name: 'Схема OpenStreetMap', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', credit: '© ' + OSMF, native: 19, polite: true, maxTiles: 2000, softTiles: 300, bytesPx: 0.3, desc: 'Схема OpenStreetMap: дороги, назви, будівлі' },
+    osmfr: { group: 'scheme', name: 'Схема OpenStreetMap Франція', url: 'https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', subdomains: 'abc', credit: '© OpenStreetMap France, © ' + OSMF, native: 19, polite: true, maxTiles: 2000, softTiles: 300, bytesPx: 0.3, desc: 'Інший стиль схеми OpenStreetMap (волонтерський сервер): підписи мовою місцевості' },
+    street: { group: 'scheme', name: 'Вулиці Esri', url: ESRI + 'World_Street_Map/MapServer/tile/{z}/{y}/{x}', credit: 'Карта © Esri, HERE, Garmin, OpenStreetMap', native: 19, maxTiles: 12000, bytesPx: 0.6, desc: 'Вулична карта Esri: дороги, квартали, чіткі назви' },
+    topo: { group: 'topo', name: 'Топо Esri', url: ESRI + 'World_Topo_Map/MapServer/tile/{z}/{y}/{x}', credit: 'Карта © Esri, HERE, Garmin, FAO, NOAA, USGS, OpenStreetMap', native: 19, maxTiles: 12000, bytesPx: 1, desc: 'Топографічна карта Esri: рельєф, річки, озера, ліси, кордони' },
+    natgeo: { group: 'topo', name: 'NatGeo (Esri)', url: ESRI + 'NatGeo_World_Map/MapServer/tile/{z}/{y}/{x}', credit: 'Карта © National Geographic, Esri, Garmin, HERE, UNEP-WCMC, USGS, NASA, ESA, METI, NRCAN, GEBCO, NOAA, increment P Corp.', native: 16, maxTiles: 12000, bytesPx: 1, desc: 'Карта у стилі National Geographic (Esri): рельєф і природа, до масштабу 16' },
+    otm: { group: 'topo', name: 'OpenTopoMap', url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', subdomains: 'abc', credit: 'Карта © OpenTopoMap (CC-BY-SA), дані © ' + OSMF, native: 17, polite: true, maxTiles: 2000, softTiles: 300, bytesPx: 0.8, desc: 'Топокарта з горизонталями (OpenTopoMap, волонтерський сервер), до масштабу 17' },
+    cyclo: { group: 'topo', name: 'Велокарта CyclOSM', url: 'https://{s}.tile.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', subdomains: 'abc', credit: '© CyclOSM, © ' + OSMF, native: 19, polite: true, maxTiles: 2000, softTiles: 300, bytesPx: 0.5, desc: 'Карта для велосипедистів CyclOSM: велодоріжки, рельєф (волонтерський сервер)' },
+    relief: { group: 'topo', name: 'Рельєф Esri', url: ESRI + 'World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}', credit: 'Рельєф © Esri', native: 13, maxTiles: 12000, bytesPx: 0.8, desc: 'Тіньовий рельєф Esri без підписів, до масштабу 13' },
     // шари поверх основної карти (прозорі плитки)
     bnd: { overlay: true, name: 'Кордони й місця', url: ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', credit: 'Кордони © Esri', maxTiles: 12000, bytesPx: 0.3 },
     road: { overlay: true, name: 'Дороги', url: ESRI + 'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', credit: 'Дороги © Esri', maxTiles: 12000, bytesPx: 0.3 },
@@ -75,19 +82,21 @@
   function plan(b, opt) {
     var src = SOURCES[opt.src] && !SOURCES[opt.src].overlay ? opt.src : 'sat', scale = SOURCES[src].scale || 1, ovs = (opt.overlays || []).filter(function (k) { return SOURCES[k] && SOURCES[k].overlay; }), layers = [src].concat(ovs), side = opt.side || SIZES.mid, fmt = FMT[opt.fmt] ? opt.fmt : 'png';
     if (fmt === 'webp') side = Math.min(side, 16383);
+    var natMax = Math.min(19, layers.reduce(function (m, l) { return Math.min(m, SOURCES[l].native || 19); }, 19));
     var cap = layers.reduce(function (m, l) { return Math.min(m, SOURCES[l].maxTiles); }, 1e9), z;
-    if (opt.zoom === 'auto') z = fitZoom(b, opt.minZoom || 10, opt.maxZoom || 19, side, scale);
-    else if (opt.zoom === 'max') { z = opt.minZoom || 3; for (var zz = opt.maxZoom || 19; zz >= (opt.minZoom || 3); zz--) if (area(b, zz, scale).tiles <= cap) { z = zz; break; } } // найбільший масштаб у ліміті плиток цього типу карти
+    if (opt.zoom === 'auto') z = fitZoom(b, opt.minZoom || 10, Math.min(opt.maxZoom || 19, natMax), side, scale);
+    else if (opt.zoom === 'max') { z = opt.minZoom || 3; for (var zz = Math.min(opt.maxZoom || 19, natMax); zz >= (opt.minZoom || 3); zz--) if (area(b, zz, scale).tiles <= cap) { z = zz; break; } } // найбільший масштаб у ліміті плиток цього типу карти
     else z = +opt.zoom;
+    var zWant = z; z = Math.min(z, natMax); // вище, ніж є плитки, не качаємо
     var a = area(b, z, scale), g = grid(a.w, a.h, side);
-    var k = FMT[fmt].k * layers.reduce(function (m, l) { return Math.max(m, SOURCES[l].bytesPx); }, 0) * (fmt === 'png' && ovs.length ? 1.2 : 1);
+    var polite = layers.some(function (l) { return SOURCES[l].polite; }), k = FMT[fmt].k * layers.reduce(function (m, l) { return Math.max(m, SOURCES[l].bytesPx); }, 0) * (fmt === 'png' && ovs.length ? 1.2 : 1);
     return {
-      src: src, scale: scale, layers: layers, fmt: fmt, side: side, zoom: z, area: a, grid: g, pieces: g.parts.length,
+      zClamped: zWant > z ? natMax : 0, src: src, scale: scale, layers: layers, fmt: fmt, side: side, zoom: z, area: a, grid: g, pieces: g.parts.length,
       pixels: a.w * a.h, tilesUnique: a.tiles, tilesTotal: layers.length * g.parts.reduce(function (s, p) { return s + tilesOf(a, p).length; }, 0),
       partRamBytes: g.pw * g.ph * 4 * 2, // полотно RGBA + буфер кодування (з запасом)
       estBytes: a.w * a.h * k,
       overLimit: a.tiles > cap, maxTiles: cap,
-      soft: a.tiles <= cap && layers.some(function (l) { return SOURCES[l].softTiles && a.tiles > SOURCES[l].softTiles; }),
+      polite: polite, soft: a.tiles <= cap && layers.some(function (l) { return SOURCES[l].softTiles && a.tiles > SOURCES[l].softTiles; }),
       softTiles: layers.reduce(function (m, l) { return SOURCES[l].softTiles ? Math.min(m, SOURCES[l].softTiles) : m; }, 1e9)
     };
   }

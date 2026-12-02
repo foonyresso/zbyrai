@@ -3,11 +3,10 @@
   const C = MeasureCore, $ = id => document.getElementById(id), { map, S, save, toast } = window.MM;
   const NOM = 'https://nominatim.openstreetmap.org/';
 
-  $('btnLayer').onclick = () => { const k = Object.keys(MM.baseLayers); MM.setLayer(k[(k.indexOf(S.layer) + 1) % k.length]); toast('Карта: ' + MM.baseLayers[S.layer].name); };
-
   // сховати інтерфейс
-  function setClean(on) { document.body.classList.toggle('clean', on); $('btnUi').classList.toggle('on', on); try { localStorage.setItem('mm_clean', on ? '1' : ''); } catch (e) { /* не критично */ } setTimeout(() => map.invalidateSize(), 50); }
-  $('btnUi').onclick = () => setClean(!document.body.classList.contains('clean'));
+  function setClean(on) { document.body.classList.toggle('clean', on); $('btnUiShow').hidden = !on; try { localStorage.setItem('mm_clean', on ? '1' : ''); } catch (e) { /* не критично */ } setTimeout(() => map.invalidateSize(), 50); }
+  $('btnUi').onclick = () => setClean(true); $('btnUiShow').onclick = () => setClean(false);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('clean')) setClean(false); });
   try { if (localStorage.getItem('mm_clean')) setClean(true); } catch (e) { /* не критично */ }
 
   // «що це за місце»: зворотний геокодинг

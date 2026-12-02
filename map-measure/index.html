@@ -23,6 +23,11 @@
 <header class="top" id="top">
   <a class="hub-back" href="../index.html" title="Повернутись на головну сторінку Zbyrai" hidden><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg><span>Zbyr<b>AI</b></span></a>
   <div class="brand">Вимірювач <span>на карті</span></div>
+<form id="sBox" class="sbox" autocomplete="off">
+    <input type="search" id="sq" placeholder="Пошук міста, країни, адреси…" title="Почни вводити назву міста чи країни: з'являться підказки; Enter відкриває перший результат">
+    <button type="button" id="sClear" title="Очистити пошук і прибрати підсвічений контур" hidden>×</button>
+    <div id="sList" class="slist" hidden></div>
+  </form>
   <button id="btnHelp" class="info-btn" title="Що це, для чого, як користуватися" aria-label="Що це, для чого, як користуватися">i</button>
 </header>
 
@@ -32,49 +37,49 @@
   <h3>Що це</h3><p>Карта всієї планети (супутник або схема), поверх якої міряємо відстані й площі. Відстань рахується по поверхні Землі, а не по пікселях екрана.</p>
   <h3>Для чого</h3><p>Дізнатися, скільки між двома місцями, скільки довжина дороги чи берега, яка площа поля, ділянки чи озера.</p>
   <h3>Як користуватися</h3><ol>
-    <li><b>Знайди місце:</b> іконка «Карта», пошук за назвою; або крути колесо й тягни карту.</li>
-    <li><b>Лінія:</b> режим «Лінія», клікай точки на карті. Бачиш довжину кожного відрізка й суму.</li>
+    <li><b>Знайди місце:</b> пошук у шапці; або крути колесо й тягни карту.</li>
+    <li><b>Лінія:</b> меню «Вимір», режим «Лінія» (типово нічого не вибрано, карта лише гортається), клікай точки на карті. Бачиш довжину кожного відрізка й суму.</li>
     <li><b>Площа:</b> режим «Фігура», став три й більше точок: видно площу й периметр. Точки можна тягнути.</li>
-    <li><b>Тип карти й шари:</b> меню «Карта» міняє тип (супутник, схема, топо з річками, вулиці), меню «Шари» вмикає кордони, дороги й назви.</li>
-    <li><b>Кнопки знизу:</b> скасувати точку, нова фігура, очистити все. Одиниці міняються в меню «Вимір».</li>
+    <li><b>Тип карти й шари:</b> меню «Карта» міняє тип (кілька супутникових, схем і топокарт), «Шари» вмикає кордони, дороги й назви морів. Меню згруповані: «Налаштування», «Інструменти», «Взаємодія» (де я, сховати інтерфейс).</li>
+    <li><b>Кнопки знизу:</b> скасувати точку, нова фігура, очистити все. Одиниці міняються в меню «Одиниці».</li>
     <li><b>Знімок ділянки:</b> меню «Знімок»: виділи прямокутник на карті, обери масштаб і формат, натисни «Створити картинку». Велику ділянку програма збере з плиток і за потреби поділить на кілька файлів.</li>
   </ol>
-  <p>Карти: Esri World Imagery і OpenStreetMap. Безкоштовно, без ключів. Точність залежить від того, наскільки влучно ти клікаєш.</p>
+  <p>Карти: Esri, OpenStreetMap, OpenTopoMap, CyclOSM. Безкоштовно, без ключів. Точність залежить від того, наскільки влучно ти клікаєш.</p>
 </dialog>
 
 <main class="stage" id="work"><div id="map"></div>
-  <form id="sBox" class="sbox" autocomplete="off">
-    <input type="search" id="sq" placeholder="Пошук міста, країни, адреси…" title="Почни вводити назву міста чи країни: з'являться підказки; Enter відкриває перший результат">
-    <button type="button" id="sClear" title="Очистити пошук і прибрати підсвічений контур" hidden>×</button>
-    <div id="sList" class="slist" hidden></div>
-  </form>
-  <div class="fab">
-    <button type="button" id="btnUi" title="Сховати або показати меню, пошук і панелі, щоб карта була чистою">◧</button>
-    <button type="button" id="btnBorders" title="Показати або сховати кордони країн і областей з назвами">▦</button>
-    <button type="button" id="btnLayer" title="Перемкнути тип карти: супутник, схема, топо, вулиці">🛰</button>
-    <button type="button" id="btnLoc" title="Де я: показати моє місце за геолокацією браузера; клік по маркеру покаже адресу й координати; ще раз натисни, щоб прибрати точку">⌖</button>
-  </div>
   <details class="zb-card route" id="route" open hidden><summary title="Список точок: відрізки й накопичена відстань; натисни, щоб згорнути">Точки по порядку</summary><div id="routeBody"></div></details>
   <div class="zb-card" id="info" aria-live="polite"></div>
   <div class="toast" id="toast" hidden></div>
 </main>
 
 <nav class="rail" id="rail" aria-label="Меню">
-  <button data-panel="measure" title="Режим вимірювання та одиниці"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18 18 4l2 2L6 20zM8 14l2 2M11 11l2 2M14 8l2 2"/></svg><span>Вимір</span></button>
-  <button data-panel="map" title="Тип карти: супутник, схема, топо, вулиці"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Карта</span></button>
-  <button data-panel="layers" title="Шари поверх карти: кордони, дороги, назви морів і міст"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5" transform="translate(0 -1.5)"/></svg><span>Шари</span></button>
+  <div class="rail-h" title="Що показує карта й у яких одиницях">Налаштування</div>
+  <button data-panel="map" title="Тип карти: супутник, схеми, топо й рельєф"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Карта</span></button>
+  <button data-panel="layers" title="Шари поверх карти: кордони, дороги, назви морів"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5" transform="translate(0 -1.5)"/></svg><span>Шари</span></button>
+  <button data-panel="units" title="Одиниці довжини й площі, підписи відрізків"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h18v6H3zM7 9v3M11 9v4M15 9v3M19 9v4"/></svg><span>Одиниці</span></button>
+  <div class="rail-h" title="Що можна робити на карті">Інструменти</div>
+  <button data-panel="measure" title="Вимірювання: лінія, фігура, що за місце; або нічого не вибрано"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18 18 4l2 2L6 20zM8 14l2 2M11 11l2 2M14 8l2 2"/></svg><span>Вимір</span></button>
   <button data-panel="tools" title="Коло від точки, перенесення фігури, антипод, закладки"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span>Ідеї</span></button>
-  <button data-panel="export" title="Знімок ділянки: виділи прямокутник і збережи його картинкою на найбільшому наближенні"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="12" r="3"/></svg><span>Знімок</span></button>
+  <button data-panel="export" title="Знімок ділянки: виділи прямокутник і збережи його картинкою"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="12" r="3"/></svg><span>Знімок</span></button>
+  <div class="rail-h" title="Швидкі дії">Взаємодія</div>
+  <button type="button" id="btnLoc" title="Де я: показати моє місце за геолокацією браузера; клік по маркеру покаже адресу й координати; ще раз натисни, щоб прибрати точку"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg><span>Де я</span></button>
+  <button type="button" id="btnUi" title="Сховати меню, пошук і панелі, щоб карта була чистою (повернути: кнопка зверху зліва або клавіша Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14"/></svg><span>Сховати</span></button>
 </nav>
-<aside class="drawer" id="drawer" data-store="mm_panel" data-default="measure" hidden>
+<button type="button" id="btnUiShow" title="Показати меню, пошук і панелі" hidden>Показати меню</button>
+<aside class="drawer" id="drawer" data-store="mm_panel" data-default="map" hidden>
   <button class="x" id="drawerX" title="Закрити меню">×</button>
   <section data-panel="measure">
-    <h2>Режим</h2>
-    <div class="seg" id="modeSeg" role="group" aria-label="Режим">
+    <h2>Що робить клік по карті</h2>
+    <div class="col" id="modeSeg" role="group" aria-label="Режим">
+      <button data-mode="none" title="Нічого не вибрано: карта лише гортається, клік точок не ставить">✋ Нічого (гортання)</button>
       <button data-mode="line" title="Лінія з кількох точок: довжина кожного відрізка й сума">Лінія</button>
-      <button data-mode="probe" title="Клік по карті показує, що це за місце: назва, країна, координати">Що тут</button>
       <button data-mode="polygon" title="Замкнена фігура: площа й периметр (від трьох точок)">Фігура</button>
+      <button data-mode="probe" title="Клік по карті показує, що це за місце: назва, країна, координати">Що тут</button>
     </div>
+    <p class="hint">Типово нічого не вибрано, тож карта не ставить точок сама. Для вимірювання вибери «Лінія» чи «Фігура».</p>
+  </section>
+  <section data-panel="units">
     <h2>Одиниці</h2>
     <label title="Одиниці довжини: авто показує метри до 1 км, далі кілометри">Довжина
       <select id="uLen" title="Одиниці довжини">
@@ -85,16 +90,13 @@
         <option value="auto">Авто (м² / га / км²)</option><option value="m2">Квадратні метри</option><option value="ha">Гектари</option><option value="km2">Квадратні кілометри</option><option value="ac">Акри</option>
       </select></label>
     <label class="row" title="Показувати довжину кожного відрізка біля лінії"><input type="checkbox" id="segLabels" title="Підписи довжини відрізків"> Підписи відрізків</label>
+    <h2>Мова</h2>
+    <p class="hint">Інтерфейс українською. Підписи кордонів і місць на карті Esri англійською, змінити їх сервіс не дає. Пошук і «Що тут» відповідають українською.</p>
     <p class="hint">Відстань рахується по поверхні Землі (кругла Земля, не пікселі екрана).</p>
   </section>
   <section data-panel="map">
     <h2>Тип карти</h2>
-    <div class="col" id="layerSeg" role="group" aria-label="Тип карти">
-      <button data-layer="sat" title="Супутникові знімки Esri World Imagery: найбільше наближення">Супутник</button>
-      <button data-layer="osm" title="Схема OpenStreetMap: дороги, назви, будівлі">Схема</button>
-      <button data-layer="topo" title="Топографічна карта Esri: рельєф, річки, озера, ліси, кордони">Топо (рельєф, річки)</button>
-      <button data-layer="street" title="Вулична карта Esri: дороги, квартали, назви">Вулиці</button>
-    </div>
+    <div class="col" id="layerSeg" role="group" aria-label="Тип карти"></div>
     <p class="hint">Пошук міста чи країни: поле вгорі карти. Підписи й кордони: меню «Шари».</p>
   </section>
   <section data-panel="layers">
@@ -131,7 +133,7 @@
     <div class="zb-card" id="exInfo" aria-live="polite"></div>
     <h2>Параметри</h2>
     <label title="З якої карти брати знімок">Карта
-      <select id="exSrc" title="Тип карти для знімка. «Вулиці» (Esri) дають чіткий текст на високих масштабах. Схема OpenStreetMap має малий ліміт плиток: сервер забороняє масове завантаження"><option value="sat">Супутник</option><option value="osm">Схема OpenStreetMap (малі ділянки)</option><option value="topo">Топо (рельєф, річки)</option><option value="street">Вулиці (чіткий текст)</option></select></label>
+      <select id="exSrc" title="Яку карту взяти для знімка. Карти Esri без обмеження плиток; волонтерські (OpenStreetMap, OpenTopoMap, CyclOSM) просять не качати масово"></select></label>
     <label class="row" title="Накласти на знімок шари, які зараз увімкнено в меню «Шари» (кордони, дороги, назви)"><input type="checkbox" id="exOver" title="Додати до знімка увімкнені шари"> З увімкненими шарами: <b id="exOverList">немає</b></label>
     <label title="Масштаб карти: 19 найбільший. Кожен крок менший удвічі зменшує картинку по сторонах">Масштаб
       <select id="exZoom" title="Масштаб карти (19 — максимальне наближення)"></select></label>

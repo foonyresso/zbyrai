@@ -23,10 +23,9 @@
       const on = !!S.ov[k], c = box.querySelector(`[data-ov="${k}"]`); if (c) c.checked = on;
       if (on && !map.hasLayer(layers[k])) layers[k].addTo(map); else if (!on && map.hasLayer(layers[k])) map.removeLayer(layers[k]);
     });
-    $('btnBorders').classList.toggle('on', !!S.ov.bnd);
+
     save(); if (window.MM.onOverlays) window.MM.onOverlays();
   }
-  $('btnBorders').onclick = () => { S.ov.bnd = !S.ov.bnd; apply(); };
   window.MM.overlayKeys = () => KEYS.filter(k => S.ov[k]);
   // панелі, яких більше немає (старий збережений вибір «Файли»), замінюємо на «Вимір»
   document.addEventListener('DOMContentLoaded', () => { if (window.ZB && !document.querySelector(`#drawer section[data-panel="${ZB.panel}"]`) && ZB.panel) ZB.showPanel('measure'); });

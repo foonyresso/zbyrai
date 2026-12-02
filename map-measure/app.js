@@ -3,8 +3,9 @@
   const C = MeasureCore, $ = id => document.getElementById(id);
   const LS = 'mm_state';
   window.MM = { };
-  const S = { shapes: [], cur: -1, mode: 'line', layer: 'sat', uLen: 'auto', uArea: 'auto', segLabels: true, view: [48.5, 31.2, 5] };
+  const S = { shapes: [], cur: -1, mode: 'none', layer: 'sat', uLen: 'auto', uArea: 'auto', segLabels: true, view: [48.5, 31.2, 5] };
   try { Object.assign(S, JSON.parse(localStorage.getItem(LS) || '{}')); } catch (e) { /* не критично */ }
+  if (S.modeV !== 2) { S.mode = 'none'; S.modeV = 2; } // типово «нічого не вибрано»: клік по карті не ставить точок
   if (!Array.isArray(S.shapes)) S.shapes = [];
   if (S.cur >= S.shapes.length) S.cur = S.shapes.length - 1;
   const save = () => { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { /* не критично */ } };
@@ -14,7 +15,13 @@
     .setView([S.view[0], S.view[1]], S.view[2]);
   // основні карти беремо з ExportCore.SOURCES (ті самі адреси використовує знімок ділянки)
   const SRC = ExportCore.SOURCES, tiles = {};
-  Object.keys(SRC).filter(k => !SRC[k].overlay && !SRC[k].exportOnly).forEach(k => { tiles[k] = L.tileLayer(SRC[k].url, { maxZoom: 19, attribution: SRC[k].credit }); });
+  Object.keys(SRC).filter(k => !SRC[k].overlay && !SRC[k].exportOnly).forEach(k => { tiles[k] = L.tileLayer(SRC[k].url, { maxZoom: 19, maxNativeZoom: SRC[k].native, subdomains: SRC[k].subdomains || 'abc', attribution: SRC[k].credit }); });
+  // меню «Карта»: кнопки за групами
+  const GROUPS = { sat: 'Супутник', scheme: 'Схеми', topo: 'Топо й рельєф' };
+  Object.keys(GROUPS).forEach(g => {
+    const h = document.createElement('h3'); h.textContent = GROUPS[g]; $('layerSeg').appendChild(h);
+    Object.keys(tiles).filter(k => SRC[k].group === g).forEach(k => { const b = document.createElement('button'); b.dataset.layer = k; b.textContent = SRC[k].name; b.title = SRC[k].desc + (SRC[k].polite ? '. Волонтерський сервер: знімок великих ділянок качається обережно' : ''); b.onclick = () => setLayer(k); $('layerSeg').appendChild(b); });
+  });
   L.control.zoom({ position: 'bottomright', zoomInTitle: 'Наблизити', zoomOutTitle: 'Віддалити' }).addTo(map);
   const SRC_BASE = {}; Object.keys(tiles).forEach(k => { SRC_BASE[k] = SRC[k]; });
   const grp = L.layerGroup().addTo(map);
@@ -34,7 +41,7 @@
   const ptsOf = s => s.pts.map(p => L.latLng(p.lat, p.lng));
   function info() {
     const a = active(), el = $('info');
-    if (!a || !a.pts.length) { el.innerHTML = '<span class="sub">Клікни на карті, щоб поставити першу точку.</span>'; return; }
+    if (!a || !a.pts.length) { el.innerHTML = S.mode !== 'line' && S.mode !== 'polygon' ? '' : '<span class="sub">Клікни на карті, щоб поставити першу точку.</span>'; return; }
     const len = C.pathLength(a.pts, false);
     let h = '';
     if (a.type === 'polygon' && a.pts.length > 2) {
@@ -88,7 +95,7 @@
     info(); save();
   }
 
-  map.on('click', e => { if (window.MM.onClick && window.MM.onClick(e)) return; const s = ensureShape(); const w = e.latlng.wrap(); s.pts.push({ lat: +w.lat.toFixed(7), lng: +w.lng.toFixed(7) }); render(); });
+  map.on('click', e => { if (window.MM.clickOverride && window.MM.clickOverride(e)) return; if (window.MM.onClick && window.MM.onClick(e)) return; if (S.mode !== 'line' && S.mode !== 'polygon') return; const s = ensureShape(); const w = e.latlng.wrap(); s.pts.push({ lat: +w.lat.toFixed(7), lng: +w.lng.toFixed(7) }); render(); });
   map.on('moveend', () => { const c = map.getCenter(); S.view = [+c.lat.toFixed(5), +c.lng.toFixed(5), map.getZoom()]; save(); });
 
   function undo() {
@@ -107,11 +114,10 @@
 
   // режими, одиниці, шари
   function setMode(m) {
-    S.mode = m; const a = active(); if (a && a.type !== m) S.cur = -1;
+    S.mode = m; $('map').classList.toggle('mm-pick', m !== 'none'); const a = active(); if (a && a.type !== m) S.cur = -1;
     document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === m)); render();
   }
   document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => setMode(b.dataset.mode));
-  document.querySelectorAll('#layerSeg button').forEach(b => b.onclick = () => setLayer(b.dataset.layer));
   $('uLen').value = S.uLen; $('uArea').value = S.uArea; $('segLabels').checked = !!S.segLabels;
   $('uLen').onchange = e => { S.uLen = e.target.value; render(); };
   $('uArea').onchange = e => { S.uArea = e.target.value; render(); };

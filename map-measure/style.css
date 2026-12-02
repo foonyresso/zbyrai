@@ -1,7 +1,8 @@
 /* Що тут: вигляд «Вимірювача на карті»: карта на весь екран, картка результату, мітки точок. */
 :root { --accent: #70c1b3; --accent-hi: #9bd8cc; --accent-glow: rgba(112, 193, 179, .16); }
 .stage { --stage-bg: #0b0b0e; background: var(--stage-bg); }
-#map { position: absolute; inset: 0; background: #0b0b0e; cursor: crosshair; }
+#map { position: absolute; inset: 0; background: #0b0b0e; }
+#map.mm-pick { cursor: crosshair; }
 #map.leaflet-drag-target { cursor: grabbing; }
 .drawer label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); }
 .drawer label.row { flex-direction: row; align-items: center; gap: 8px; }
@@ -29,23 +30,29 @@
 .leaflet-container { font: inherit; }
 .toast { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); z-index: 700; background: #000d; border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; font-size: 13px; }
 .toast[hidden], [hidden] { display: none !important; }
-.sbox { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 600; width: min(420px, calc(100% - 330px)); }
+.top .sbox { position: relative; flex: 0 1 380px; width: min(380px, 40vw); }
+.top .slist { position: absolute; left: 0; right: 0; top: 100%; z-index: 30; }
 .sbox input { width: 100%; padding-right: 30px; box-sizing: border-box; }
 .sbox #sClear { position: absolute; right: 4px; top: 3px; padding: 0 8px; border: 0; background: none; }
 .slist { margin-top: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; max-height: 50vh; overflow-y: auto; }
 .slist button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; padding: 7px 10px; font-size: 13px; }
 .slist button small { display: block; color: var(--faint); }
 .slist .none { padding: 8px 10px; color: var(--muted); font-size: 13px; }
-.fab { position: absolute; right: 12px; top: 12px; z-index: 800; display: flex; flex-direction: column; gap: 8px; }
-.fab button { width: 40px; height: 40px; font-size: 20px; padding: 0; }
-.fab button.on { background: var(--accent-glow); border-color: var(--accent); color: var(--accent-hi); }
-body.clean .rail, body.clean .drawer, body.clean .bar, body.clean .top, body.clean .sbox, body.clean #info, body.clean #route { display: none !important; }
+body.clean .rail, body.clean .drawer, body.clean .bar, body.clean .top, body.clean #info, body.clean #route { display: none !important; }
+#btnUiShow { position: absolute; left: 10px; top: 10px; z-index: 900; font-size: 12px; padding: 6px 10px; opacity: .75; }
+#btnUiShow:hover { opacity: 1; }
 .me { width: 16px; height: 16px; border-radius: 50%; background: #3b82f6; border: 3px solid #fff; box-shadow: 0 0 0 2px #3b82f655; }
 .pp b { display: block; margin-bottom: 2px; } .pp .c { color: #555; font-size: 12px; } .pp button { margin-top: 6px; font-size: 12px; padding: 3px 8px; }
 .leaflet-bottom.leaflet-right { margin-bottom: 52px; }
-@media (max-width: 760px) { .sbox { width: calc(100% - 140px); left: 8px; transform: none; top: 62px; } }
+@media (max-width: 760px) { .top .sbox { flex: 1 1 100%; width: auto; order: 5; } .rail { top: 112px; max-height: calc(100vh - 122px); overflow-y: auto; } }
 @media (max-width: 760px) { .route { left: 8px; top: 110px; max-width: 240px; } #info { left: 8px; bottom: 120px; } }
 @media print {
   .top, .rail, .drawer, .bar, .toast, .leaflet-control-container { display: none !important; }
   #info { left: 12px; bottom: 12px; pointer-events: auto; }
 }
+.rail { max-height: calc(100vh - 76px); overflow-y: auto; scrollbar-width: none; }
+.rail-h { font-size: 8.5px; text-transform: uppercase; letter-spacing: .02em; color: var(--faint); margin: 6px 0 -2px 0; width: 62px; text-align: center; white-space: nowrap; }
+.rail-h:first-child { margin-top: 0; }
+.rail button#btnLoc.on { background: var(--accent-glow); border-color: var(--accent); color: var(--accent-hi); }
+.drawer { top: 66px; }
+.drawer .col button.on, .drawer .seg button.on { background: var(--accent-glow); border-color: var(--accent); color: var(--accent-hi); }
