@@ -147,6 +147,12 @@
     return o;
   }
 
-  const api = { compass, bbox, longestSegment, capArea, describe, bearing, dest, circlePts, centroid, moveShape, antipode, fmtCoord, dist, pathLength, polyArea, fmtLen, fmtArea, toGeoJSON, fromGeoJSON, LEN, AREA };
+  // посилання на місце в OpenStreetMap
+  const mapLink = (p, z) => `https://www.openstreetmap.org/?mlat=${p.lat.toFixed(6)}&mlon=${p.lng.toFixed(6)}#map=${z || 15}/${p.lat.toFixed(5)}/${p.lng.toFixed(5)}`;
+  // зсув від UTC у секундах -> «UTC+2», «UTC+5:30»
+  function fmtUtc(sec) { const s = sec < 0 ? '−' : '+', a = Math.abs(sec), h = Math.floor(a / 3600), m = Math.round(a % 3600 / 60); return 'UTC' + s + h + (m ? ':' + String(m).padStart(2, '0') : ''); }
+  // місцевий час «ГГ:ХХ» за зсувом від UTC (сек) і моментом now (мс)
+  function localClock(sec, now) { const d = new Date(now + sec * 1000); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); }
+  const api = { mapLink, fmtUtc, localClock, compass, bbox, longestSegment, capArea, describe, bearing, dest, circlePts, centroid, moveShape, antipode, fmtCoord, dist, pathLength, polyArea, fmtLen, fmtArea, toGeoJSON, fromGeoJSON, LEN, AREA };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MeasureCore = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -50,32 +50,27 @@
   const ptsOf = s => s.pts.map(p => L.latLng(p.lat, p.lng));
   function info() {
     const a = active(), el = $('info');
-    if (!a || !a.pts.length) { el.innerHTML = S.mode !== 'line' && S.mode !== 'polygon' ? '' : '<span class="sub">Клікни на карті, щоб поставити першу точку.</span>'; return; }
-    const len = C.pathLength(a.pts, false);
-    let h = '';
-    if (a.type === 'polygon' && a.pts.length > 2) {
-      h = `<div class="big">${C.fmtArea(C.polyArea(a.pts), S.uArea)}</div><div>Периметр: <b>${C.fmtLen(C.pathLength(a.pts, true), S.uLen)}</b></div><div class="sub">Точок: ${a.pts.length}</div>`;
-    } else if (a.type === 'polygon') {
-      h = `<div class="sub">Фігура: став ще ${3 - a.pts.length} точк(и) для площі.</div>` + (a.pts.length > 1 ? `<div>Відстань: <b>${C.fmtLen(len, S.uLen)}</b></div>` : '');
-    } else {
-      const last = a.pts.length > 1 ? C.dist(a.pts[a.pts.length - 2], a.pts[a.pts.length - 1]) : 0;
-      h = a.pts.length > 1 ? `<div class="big">${C.fmtLen(len, S.uLen)}</div><div class="sub">Останній відрізок: ${C.fmtLen(last, S.uLen)} · точок: ${a.pts.length}</div>` : '<div class="sub">Став другу точку.</div>';
+    if (!a || !a.pts.length) {
+      el.innerHTML = S.mode === 'circle' ? '<span class="sub">Клікни на карті: там буде центр кола.</span>' : S.mode === 'line' || S.mode === 'polygon' ? '<span class="sub">Клікни на карті, щоб поставити першу точку.</span>' : '';
+      return;
     }
-    if (S.shapes.length > 1) h += `<div class="sub">Усього фігур: ${S.shapes.length}</div>`;
-    el.innerHTML = h; routeList(a);
+    el.innerHTML = ResultsView.html(a, S, C) + (S.shapes.length > 1 ? `<div class="sub">Усього фігур: ${S.shapes.length}</div>` : '');
   }
-  // список точок по порядку: відрізок від попередньої й накопичена відстань
-  function routeList(a) {
-    const box = $('route'), body = $('routeBody');
-    if (!a || a.pts.length < 2) { box.hidden = true; return; }
-    const closing = a.type === 'polygon' && a.pts.length > 2;
-    const n = a.pts.length + (closing ? 1 : 0);
-    let acc = 0, rows = '<table><tr><th>№</th><th>Відрізок</th><th>Разом</th></tr>';
-    for (let i = 1; i < n; i++) {
-      const d = C.dist(a.pts[i - 1], a.pts[i % a.pts.length]); acc += d;
-      rows += `<tr><td>${i}→${i === a.pts.length ? 1 : i + 1}</td><td>${C.fmtLen(d, S.uLen)}</td><td>${C.fmtLen(acc, S.uLen)}</td></tr>`;
-    }
-    body.innerHTML = rows + `<tr class="tot"><td>Σ</td><td colspan="2">${C.fmtLen(acc, S.uLen)}</td></tr></table>`; box.hidden = false;
+  // коло: shape.circle = {lat, lng, r (м)}, а pts — його полігон (відновлюється при зміні центру чи радіуса)
+  const rebuildCircle = s => { s.pts = C.circlePts(s.circle, s.circle.r, 120).map(p => ({ lat: +p.lat.toFixed(6), lng: +p.lng.toFixed(6) })); };
+  function niceRadius() { const b = map.getBounds(), c = map.getCenter(), w = C.dist({ lat: c.lat, lng: b.getWest() }, { lat: c.lat, lng: b.getEast() }) / 5, p = Math.pow(10, Math.floor(Math.log10(w))); return [1, 2, 5, 10].map(k => k * p).reduce((x, y) => Math.abs(y - w) < Math.abs(x - w) ? y : x); }
+  function radInput() { const a = active(), on = S.mode === 'circle'; $('circBox').hidden = !on; if (!on) return; const r = a && a.circle ? a.circle.r : (S.circR || 0); if (!r) { $('cRadV').value = ''; return; } const km = r >= 1000 && $('cRadU').dataset.auto !== 'm'; $('cRadU').value = km ? 'km' : 'm'; $('cRadV').value = +(km ? r / 1000 : r).toFixed(3); }
+
+  // ручки кола: центр (перенести) і точка на краю (змінити радіус)
+  function circleHandles(s, shape) {
+    const icon = cls => L.divIcon({ className: '', html: `<div class="pt ${cls}"></div>`, iconSize: [14, 14], iconAnchor: [7, 7] });
+    const c = s.circle, edge = C.dest(c, Math.PI / 2, c.r);
+    const mc = L.marker([c.lat, c.lng], { draggable: true, icon: icon('cur') }).addTo(grp), me = L.marker([edge.lat, edge.lng], { draggable: true, icon: icon('handle') }).addTo(grp);
+    mc.bindTooltip('Тягни, щоб перенести коло'); me.bindTooltip('Тягни, щоб змінити радіус');
+    mc.on('drag', () => { const q = mc.getLatLng().wrap(); c.lat = q.lat; c.lng = q.lng; rebuildCircle(s); shape.setLatLngs(ptsOf(s)); info(); });
+    mc.on('dragend', () => { save(); render(); });
+    me.on('drag', () => { c.r = Math.max(1, C.dist(c, me.getLatLng().wrap())); rebuildCircle(s); shape.setLatLngs(ptsOf(s)); S.circR = c.r; info(); radInput(); });
+    me.on('dragend', () => { save(); render(); });
   }
 
   function render() {
@@ -87,12 +82,16 @@
       if (s.type === 'polygon' && ll.length > 2) shape = L.polygon(ll, { color: col, weight: 3, fillColor: col, fillOpacity: .22 });
       else if (ll.length > 1) shape = L.polyline(ll, { color: col, weight: 3 });
       if (shape) { shape.addTo(grp); shape.on('click', e => { L.DomEvent.stopPropagation(e); S.cur = si; render(); }); }
-      if (S.segLabels) {
+      if (S.segLabels && !s.circle) {
         const n = s.type === 'polygon' && s.pts.length > 2 ? s.pts.length : s.pts.length - 1;
         for (let i = 0; i < n; i++) {
           const a = s.pts[i], b = s.pts[(i + 1) % s.pts.length];
           L.marker([(a.lat + b.lat) / 2, (a.lng + b.lng) / 2], { interactive: false, icon: L.divIcon({ className: '', html: `<span class="seglab">${C.fmtLen(C.dist(a, b), S.uLen)}</span>`, iconSize: [0, 0] }) }).addTo(grp);
         }
+      }
+      if (s.circle) {
+        if (si === S.cur) circleHandles(s, shape);
+        return;
       }
       s.pts.forEach((p, i) => {
         const m = L.marker([p.lat, p.lng], { draggable: true, icon: L.divIcon({ className: '', html: `<div class="pt${si === S.cur && i === s.pts.length - 1 ? ' cur' : ''}"></div>`, iconSize: [14, 14], iconAnchor: [7, 7] }) }).addTo(grp);
@@ -101,18 +100,33 @@
         m.on('click', e => { L.DomEvent.stopPropagation(e); S.cur = si; render(); });
       });
     });
-    info(); save();
+    info(); radInput(); save();
   }
 
-  map.on('click', e => { if (window.MM.clickOverride && window.MM.clickOverride(e)) return; if (window.MM.onClick && window.MM.onClick(e)) return; if (S.mode !== 'line' && S.mode !== 'polygon') return; const s = ensureShape(); const w = e.latlng.wrap(); s.pts.push({ lat: +w.lat.toFixed(7), lng: +w.lng.toFixed(7) }); render(); });
+  map.on('click', e => { if (window.MM.clickOverride && window.MM.clickOverride(e)) return; if (window.MM.onClick && window.MM.onClick(e)) return; if (S.mode === 'circle') { const w = e.latlng.wrap(), a = active(); if (a && a.circle) { a.circle.lat = w.lat; a.circle.lng = w.lng; rebuildCircle(a); } else { const s = { type: 'polygon', circle: { lat: w.lat, lng: w.lng, r: S.circR || niceRadius() }, pts: [] }; S.circR = s.circle.r; rebuildCircle(s); S.shapes.push(s); S.cur = S.shapes.length - 1; } render(); return; }
+    if (S.mode !== 'line' && S.mode !== 'polygon') return; const s = ensureShape(); const w = e.latlng.wrap(); s.pts.push({ lat: +w.lat.toFixed(7), lng: +w.lng.toFixed(7) }); render(); });
   map.on('moveend', () => { const c = map.getCenter(); S.view = [+c.lat.toFixed(5), +c.lng.toFixed(5), map.getZoom()]; save(); });
 
   function undo() {
     const a = active(); if (!a) return;
+    if (a.circle) { S.shapes.splice(S.cur, 1); S.cur = S.shapes.length - 1; render(); return; }
     a.pts.pop();
     if (!a.pts.length) { S.shapes.splice(S.cur, 1); S.cur = S.shapes.length - 1; }
     render();
   }
+  // радіус кола числом
+  const applyRad = () => {
+    const v = parseFloat($('cRadV').value); if (!(v > 0)) return;
+    const r = v * ($('cRadU').value === 'km' ? 1000 : 1); S.circR = r; $('cRadU').dataset.auto = $('cRadU').value === 'm' ? 'm' : '';
+    const a = active(); if (a && a.circle) { a.circle.r = r; rebuildCircle(a); render(); }
+  };
+  $('cRadV').oninput = applyRad; $('cRadU').onchange = () => { const a = active(), r = a && a.circle ? a.circle.r : S.circR; if (r) { const km = $('cRadU').value === 'km'; $('cRadV').value = +(km ? r / 1000 : r).toFixed(3); } };
+  // копіювання величин із картки результатів
+  $('info').addEventListener('click', async e => {
+    const b = e.target.closest('.cp, .cpall'); if (!b) return;
+    const text = b.classList.contains('cpall') ? [...$('info').querySelectorAll('.cp')].map(x => x.dataset.copy).join('\n') : b.dataset.copy;
+    try { await navigator.clipboard.writeText(text); toast('Скопійовано'); } catch (er) { toast('Браузер не дозволив копіювання'); }
+  });
   $('btnUndo').onclick = undo;
   $('btnNew').onclick = () => { const a = active(); if (a && a.pts.length) { S.cur = -1; render(); toast('Нова фігура: клікни першу точку'); } };
   $('btnClear').onclick = () => { if (!S.shapes.length || confirm('Видалити всі виміри?')) { S.shapes = []; S.cur = -1; render(); } };
@@ -123,7 +137,7 @@
 
   // режими, одиниці, шари
   function setMode(m) {
-    S.mode = m; $('map').classList.toggle('mm-pick', m !== 'none'); const a = active(); if (a && a.type !== m) S.cur = -1;
+    S.mode = m; $('circBox').hidden = m !== 'circle'; $('map').classList.toggle('mm-pick', m !== 'none'); const a = active(); if (a && a.type !== m) S.cur = -1;
     document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === m)); render();
   }
   document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => setMode(b.dataset.mode));
@@ -132,6 +146,7 @@
   $('uArea').onchange = e => { S.uArea = e.target.value; render(); };
   $('segLabels').onchange = e => { S.segLabels = e.target.checked; render(); };
 
-  Object.assign(window.MM, { map, S, render, save, toast, setMode, setLayer, baseLayers: SRC_BASE });
+  function startLine(pt) { setMode('line'); S.shapes.push({ type: 'line', pts: [{ lat: +pt.lat.toFixed(7), lng: +pt.lng.toFixed(7) }] }); S.cur = S.shapes.length - 1; render(); toast('Лінія почата з цієї точки: клікай далі'); }
+  Object.assign(window.MM, { map, S, render, save, toast, setMode, setLayer, startLine, baseLayers: SRC_BASE });
   setLayer(S.layer); setMode(S.mode);
 })();

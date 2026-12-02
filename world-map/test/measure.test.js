@@ -41,4 +41,10 @@ test('describe: коло радіуса 1 км (площа π км², довжи
   assert.strictEqual(d.kind, 'circle'); near(d.area, Math.PI * 1e6, 100); near(d.circumference, 2000 * Math.PI, 1); near(d.diameter, 2000, 1e-9); near(C.polyArea(C.circlePts(c, c.r, 360)), d.area, 400);
 });
 test('описи фігур без точок не падають', () => { assert.strictEqual(C.describe({ type: 'line', pts: [] }).kind, 'empty'); assert.strictEqual(C.describe({ type: 'line', pts: [{ lat: 1, lng: 1 }] }).kind, 'empty'); });
+test('посилання, зсув і місцевий час', () => {
+  assert.ok(C.mapLink({ lat: 50.45, lng: 30.52 }, 14).includes('mlat=50.450000&mlon=30.520000#map=14/50.45000/30.52000'));
+  assert.strictEqual(C.fmtUtc(7200), 'UTC+2'); assert.strictEqual(C.fmtUtc(19800), 'UTC+5:30'); assert.strictEqual(C.fmtUtc(-10800), 'UTC−3');
+  assert.strictEqual(C.localClock(7200, Date.UTC(2026, 11, 2, 10, 5)), '12:05'); assert.strictEqual(C.localClock(-3600, Date.UTC(2026, 11, 2, 0, 30)), '23:30');
+});
+test('антипод: двічі повертає в ту саму точку', () => { const p = { lat: 50.45, lng: 30.52 }, b = C.antipode(C.antipode(p)); near(b.lat, p.lat, 1e-9); near(b.lng, p.lng, 1e-9); near(C.dist(p, C.antipode(p)), Math.PI * 6371008.8, 1); });
 console.log(failed ? `\n${failed} не пройдено` : '\nУсі перевірки пройдено'); process.exit(failed ? 1 : 0);
