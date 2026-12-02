@@ -3,8 +3,9 @@
   const X = ExportCore, C = MeasureCore, $ = id => document.getElementById(id), { map, S, toast } = window.MM;
   const KEY = 'mm_export';
   const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  const P = { bounds: null, src: S.layer || 'sat', over: true, zoom: '19', fmt: 'png', size: mobile ? 'safe' : 'mid', multi: 'zip', credit: false };
+  const P = { bounds: null, src: S.layer || 'sat', over: true, zoom: 'max', fmt: 'png', size: mobile ? 'safe' : 'mid', multi: 'zip', credit: false };
   try { Object.assign(P, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* не критично */ }
+  if (P.v !== 2) { P.v = 2; P.zoom = 'max'; } // стару типову 19 замінюємо на «максимальний за лімітом»
   const b0 = P.bounds;
   if (!b0 || ![b0.south, b0.west, b0.north, b0.east].every(Number.isFinite)) P.bounds = null; else P.bounds = X.normBounds(b0);
   const note = t => { $('exNote').textContent = t; toast(t); };
@@ -78,7 +79,7 @@
 
   // ---- параметри ----
   const zs = $('exZoom');
-  zs.innerHTML = '<option value="auto">Авто: найбільший, що вміщується в один файл</option>' + [19, 18, 17, 16, 15, 14, 13, 12].map(z => `<option value="${z}">${z}${z === 19 ? ' (максимальне наближення)' : ''}</option>`).join('');
+  zs.innerHTML = '<option value="max">Максимальний: найбільший, який дозволяє ліміт плиток</option><option value="auto">Авто: найбільший, що вміщується в один файл</option>' + [19, 18, 17, 16, 15, 14, 13, 12].map(z => `<option value="${z}">${z}${z === 19 ? ' (максимальне наближення)' : ''}</option>`).join('');
   const bind = (id, key) => { const el = $(id); el.value = P[key]; el.onchange = () => { P[key] = el.type === 'checkbox' ? el.checked : el.value; save(); update(); }; if (el.type === 'checkbox') el.checked = !!P[key]; };
   if (!X.SOURCES[P.src] || X.SOURCES[P.src].overlay) P.src = 'sat';
   bind('exSrc', 'src'); bind('exZoom', 'zoom'); bind('exFmt', 'fmt'); bind('exSize', 'size'); bind('exMulti', 'multi'); bind('exCredit', 'credit'); bind('exOver', 'over');
@@ -92,20 +93,27 @@
     if (!P.bounds) { info.innerHTML = '<span class="sub">Ділянки ще немає: натисни «Виділити на карті» й протягни прямокутник.</span>'; go.disabled = true; return; }
     const b = P.bounds, pl = planNow(), w = C.dist({ lat: (b.south + b.north) / 2, lng: b.west }, { lat: (b.south + b.north) / 2, lng: b.east }), h = C.dist({ lat: b.south, lng: b.west }, { lat: b.north, lng: b.west });
     const g = pl.grid, warn = [];
-    if (pl.overLimit) warn.push(`Забагато плиток карти (${pl.tilesUnique} > ${pl.maxTiles}): зменш масштаб або ділянку.${pl.layers.includes('osm') ? ' Для «Схеми» ліміт малий, бо OpenStreetMap забороняє масове завантаження плиток: для великих ділянок бери «Супутник» чи «Топо».' : ''}`);
+    // підбір найбільшого масштабу, за якого ділянка вміщується в ліміт плиток
+    let fit = 0; if (pl.overLimit) for (let z = pl.zoom - 1; z >= 3; z--) if (X.area(P.bounds, z).tiles <= pl.maxTiles) { fit = z; break; }
+    $('exFit').hidden = !fit; $('exFit').dataset.z = fit; $('exFit').textContent = 'Підібрати масштаб ' + fit;
+    const osm = pl.layers.includes('osm');
+    if (pl.overLimit) warn.push(`Ділянка завелика: ${pl.tilesUnique} плиток, а можна не більше ${pl.maxTiles}. ` + (osm ? 'Для «Схеми» ліміт малий: OpenStreetMap забороняє масове завантаження плиток. ' : '') + (fit ? `Що робити: натисни «Підібрати масштаб ${fit}»` : 'Що робити: зменш ділянку') + (osm ? ', або перемкни «Карта» на «Супутник» чи «Топо» (там ліміт великий).' : ' чи зменш ділянку.'));
     else if (pl.tilesTotal > 3000) warn.push(`Це довго: ≈ ${pl.tilesTotal} плиток. Можна скасувати будь-коли.`);
     if (pl.partRamBytes > 600 * 1048576) warn.push('Одна частина потребує багато пам\'яті, на слабкому ПК чи в Safari може не вийти: обери менший розмір картинки.');
     if (pl.zoom >= 18 && P.src === 'sat') warn.push('У багатьох місцях супутникових знімків немає на найбільшому наближенні (сірі плитки): перевір кнопкою «Перевірити центр».');
     info.innerHTML = `<div>Кути: <b>${fmtLL(b.north, b.west)}</b> — <b>${fmtLL(b.south, b.east)}</b></div>
       <div>На землі: ${C.fmtLen(w)} × ${C.fmtLen(h)} · ${C.fmtArea(C.polyArea([{ lat: b.north, lng: b.west }, { lat: b.north, lng: b.east }, { lat: b.south, lng: b.east }, { lat: b.south, lng: b.west }]))}</div>
       <div class="big">${pl.area.w} × ${pl.area.h} пкс</div>
-      <div>${X.fmtPx(pl.pixels)} · масштаб карти <b>${pl.zoom}</b>${P.zoom === 'auto' ? ' (авто)' : ''}</div>
+      <div>${X.fmtPx(pl.pixels)} · масштаб карти <b>${pl.zoom}</b>${P.zoom === 'max' ? ' (найбільший можливий для цього типу карти й ділянки' + (pl.zoom < 19 ? ', ліміт плиток' : '') + ')' : P.zoom === 'auto' ? ' (авто: усе в один файл)' : ''}</div>
       <div>Шари: ${pl.layers.map(k => X.SOURCES[k].name).join(' + ')}</div>
       <div>Файлів: <b>${pl.pieces}</b>${pl.pieces > 1 ? ` (${g.cols}×${g.rows}, кожен до ${g.pw}×${g.ph})` : ''} · плиток карти: ${pl.tilesTotal}</div>
       <div>Пам'ять на один файл: ≈ ${X.fmtBytes(pl.partRamBytes)} · розмір на диску ≈ ${X.fmtBytes(pl.estBytes)} (орієнтовно)</div>
       ${warn.map(t => `<div class="warn">${t}</div>`).join('')}`;
     go.disabled = pl.overLimit || !!abort;
+    go.title = pl.overLimit ? 'Не можна: ділянка завелика, дивись підказку над параметрами' : 'Завантажити плитки, зібрати картинку й зберегти файл';
   }
+
+  $('exFit').onclick = () => { P.zoom = $('exFit').dataset.z; $('exZoom').value = P.zoom; save(); update(); };
 
   // ---- перевірка центру ----
   $('exPreview').onclick = async () => {

@@ -76,10 +76,12 @@
   function plan(b, opt) {
     var src = SOURCES[opt.src] && !SOURCES[opt.src].overlay ? opt.src : 'sat', ovs = (opt.overlays || []).filter(function (k) { return SOURCES[k] && SOURCES[k].overlay; }), layers = [src].concat(ovs), side = opt.side || SIZES.mid, fmt = FMT[opt.fmt] ? opt.fmt : 'png';
     if (fmt === 'webp') side = Math.min(side, 16383);
-    var z = opt.zoom === 'auto' ? fitZoom(b, opt.minZoom || 10, opt.maxZoom || 19, side) : +opt.zoom;
+    var cap = layers.reduce(function (m, l) { return Math.min(m, SOURCES[l].maxTiles); }, 1e9), z;
+    if (opt.zoom === 'auto') z = fitZoom(b, opt.minZoom || 10, opt.maxZoom || 19, side);
+    else if (opt.zoom === 'max') { z = opt.minZoom || 3; for (var zz = opt.maxZoom || 19; zz >= (opt.minZoom || 3); zz--) if (area(b, zz).tiles <= cap) { z = zz; break; } } // найбільший масштаб у ліміті плиток цього типу карти
+    else z = +opt.zoom;
     var a = area(b, z), g = grid(a.w, a.h, side);
     var k = FMT[fmt].k * layers.reduce(function (m, l) { return Math.max(m, SOURCES[l].bytesPx); }, 0) * (fmt === 'png' && ovs.length ? 1.2 : 1);
-    var cap = layers.reduce(function (m, l) { return Math.min(m, SOURCES[l].maxTiles); }, 1e9);
     return {
       src: src, layers: layers, fmt: fmt, side: side, zoom: z, area: a, grid: g, pieces: g.parts.length,
       pixels: a.w * a.h, tilesUnique: a.tiles, tilesTotal: layers.length * g.parts.reduce(function (s, p) { return s + tilesOf(a, p).length; }, 0),

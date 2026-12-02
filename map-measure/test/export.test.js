@@ -33,5 +33,12 @@ test('запобіжник OSM менший, ніж Esri; адреса плит�
   assert.strictEqual(X.tileUrl('osm', 5, 3, 7), 'https://tile.openstreetmap.org/5/3/7.png');
 });
 test('формат розмірів', () => { assert.strictEqual(X.fmtBytes(500 * 1048576), '500 МБ'); assert.strictEqual(X.fmtBytes(1.5 * 1073741824), '1,5 ГБ'); assert.ok(X.fmtPx(64e6).includes('Мпкс')); });
+test('масштаб «max»: схема OSM вміщується в 100 плиток, супутник бере 19', () => {
+  const b = { south: 50.44, north: 50.46, west: 30.50, east: 30.54 };
+  const o = X.plan(b, { src: 'osm', zoom: 'max', fmt: 'png' }), s = X.plan(b, { src: 'sat', zoom: 'max', fmt: 'png' });
+  assert.ok(o.zoom < 19 && !o.overLimit && o.tilesUnique <= 100); assert.ok(X.area(b, o.zoom + 1).tiles > 100);
+  assert.strictEqual(s.zoom, 19); assert.ok(!s.overLimit);
+  const huge = X.plan({ south: 40, north: 55, west: 20, east: 45 }, { src: 'sat', zoom: 'max', fmt: 'png' }); assert.ok(!huge.overLimit && huge.zoom < 19);
+});
 console.log(failed ? `\n${failed} не пройдено` : '\nУсі перевірки пройдено');
 process.exit(failed ? 1 : 0);
