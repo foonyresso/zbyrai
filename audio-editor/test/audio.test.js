@@ -91,6 +91,16 @@ test('формати: бітрейт і частота обмежуються п
   assert.equal(E.sanitize({ fmt: 'xxx' }, 44100).fmt, 'mp3');
   assert.equal(E.sanitize({ fmt: 'flac', bits: 32 }, 44100).bits, 16);
 });
+test('пресети: дефолт = зразок, web, власний', () => {
+  assert.equal(E.DEFAULTS.fmt, 'opus'); assert.equal(E.matchPreset(E.DEFAULTS, 44100), 'sample');
+  assert.equal(E.matchPreset({ fmt: 'web', kbps: 96, rate: 48000, ch: 2 }, 44100), 'web');
+  assert.equal(E.matchPreset({ fmt: 'mp3', kbps: 100, rate: 0, ch: 0 }, 44100), null);
+  assert.equal(E.matchPreset({ fmt: 'mp3', kbps: 192, rate: 0, ch: 0 }, 44100), null);
+  E.PRESETS.forEach(p => assert.equal(E.matchPreset(p.o, 44100), p.id));
+  assert.equal(E.sanitize({ fmt: 'web', kbps: 96, rate: 44100 }, 44100).rate, 48000);
+  const a = E.buildArgs({ fmt: 'web', kbps: 96 }, 'i.wav', 'o.webm'); assert.ok(a.includes('libopus') && a.includes('96k') && a[a.length - 1] === 'o.webm');
+  assert.equal(E.fileName('a.wav', 'web'), 'a-edit.webm');
+});
 test('формати: аргументи ffmpeg, імена, оцінка', () => {
   assert.deepEqual(E.buildArgs({ fmt: 'mp3', kbps: 192 }, 'i.wav', 'o.mp3').slice(-5), ['-c:a', 'libmp3lame', '-b:a', '192k', 'o.mp3']);
   assert.deepEqual(E.buildArgs({ fmt: 'ogg', kbps: 128 }, 'i.wav', 'o.ogg').slice(-3), ['-q:a', '4', 'o.ogg']);

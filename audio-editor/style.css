@@ -23,7 +23,7 @@
 .drawer .val { color: var(--accent-hi); font-weight: 600; margin-left: 4px; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; background: none; padding: 6px 12px; }
-.seg.wide { display: grid; grid-template-columns: repeat(5, 1fr); }
+.seg.wide { display: grid; grid-template-columns: repeat(4, 1fr); }
 .seg.wide button { padding: 6px 2px; font-size: 12.5px; }
 .seg.wide button.on { background: var(--accent-glow); color: var(--accent-hi); }
 .drawer button[hidden], .drawer label[hidden] { display: none; }

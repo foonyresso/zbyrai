@@ -139,6 +139,13 @@
       var b = document.createElement('button'); b.textContent = E.FORMATS[k].name; b.title = E.FORMATS[k].note; b.dataset.k = k;
       b.addEventListener('click', function () { st.exp.fmt = k; save(); fillExp(); }); seg.appendChild(b);
     });
+    var ps = $('preset'); ps.innerHTML = '';
+    E.PRESETS.forEach(function (p) { var op = new Option(p.name, p.id); op.title = p.note; ps.add(op); });
+    var cu = new Option('Власний (ручні параметри)', 'custom'); cu.title = 'Параметри налаштовані вручну'; ps.add(cu);
+    ps.addEventListener('change', function () {
+      var p = E.PRESETS.filter(function (x) { return x.id === ps.value; })[0];
+      if (p) { st.exp = Object.assign({}, E.DEFAULTS, p.o); save(); fillExp(); }
+    });
     var chs = $('chs'); chs.innerHTML = '';
     [[0, 'Як у джерелі'], [1, 'Моно'], [2, 'Стерео']].forEach(function (o) { chs.add(new Option(o[1], o[0])); });
     ['kbps', 'bits', 'rate', 'chs'].forEach(function (id) { $(id).addEventListener('change', function () { readExp(); }); });
@@ -148,6 +155,8 @@
     var f = st.exp.fmt = E.FORMATS[st.exp.fmt] ? st.exp.fmt : 'mp3', F = E.FORMATS[f];
     Array.prototype.forEach.call($('fmtSeg').children, function (b) { b.classList.toggle('on', b.dataset.k === f); });
     $('fmtNote').textContent = F.note;
+    var pid = E.matchPreset(st.exp, srcRate()); $('preset').value = pid || 'custom';
+    var pp = E.PRESETS.filter(function (x) { return x.id === pid; })[0]; $('presetNote').textContent = pp ? pp.note : 'Власні параметри: змінюй формат і якість нижче.';
     $('kbpsBox').hidden = !F.lossy; $('bitsBox').hidden = F.lossy;
     var o = E.sanitize(st.exp, srcRate()), kb = $('kbps'), bt = $('bits'), rt = $('rate');
     kb.innerHTML = ''; (F.kbps || []).forEach(function (k) { kb.add(new Option(k + (k > E.maxKbps(f, o.rate) ? ' (не для цієї частоти)' : ''), k)); kb.options[kb.options.length - 1].disabled = k > E.maxKbps(f, o.rate); });
