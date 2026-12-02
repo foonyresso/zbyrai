@@ -4,7 +4,8 @@
   function read(k, def) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? def : v; } catch (e) { return def; } }
   function write(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
   var RM = window.RM = {};
-  RM.state = Object.assign({ view: [35, 15, 2], layer: 'street', f: {} }, read(K.state, {}));
+  RM.state = Object.assign({ view: [35, 15, 2], layer: 'natgeo', f: {} }, read(K.state, {}));
+  if (RM.state.v !== 2) { RM.state.layer = 'natgeo'; RM.state.v = 2; } // нова типова карта: NatGeo (Esri), топо; раніше обраний тип скидається один раз
   RM.state.f = Object.assign({ q: '', cc: '', tag: '', lang: '', minBr: 0, httpsOnly: RadioPlayer.pageHttps, favOnly: false, hideBad: true }, RM.state.f);
   RM.settings = Object.assign({ proxy: '', vol: 0.8 }, read(K.set, {}));
   RM.favs = (read(K.fav, []) || []).filter(function (s) { return s && s.id && s.u; });

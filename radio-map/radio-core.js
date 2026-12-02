@@ -66,12 +66,12 @@
   // кластеризація на масштабі z: сітка cell пікселів; view = [minX, minY, maxX, maxY] у світових пікселях цього масштабу
   // повертає [{ n, px, py, st (перша станція), items (до 40), minX, maxX, minY, maxY (частки світу) }]
   function cluster(list, z, cell, view) {
-    var W = 256 * Math.pow(2, z), cells = {}, out = [];
+    var W = 256 * Math.pow(2, z), cells = new Map(), out = [];
     for (var i = 0; i < list.length; i++) {
       var s = list[i], px = s.x * W, py = s.y * W;
       if (px < view[0] || px > view[2] || py < view[1] || py > view[3]) continue;
-      var key = Math.floor(px / cell) + ':' + Math.floor(py / cell), c = cells[key];
-      if (!c) { c = cells[key] = { n: 0, sx: 0, sy: 0, st: s, items: [], minX: s.x, maxX: s.x, minY: s.y, maxY: s.y }; out.push(c); }
+      var key = Math.floor(px / cell) * 4194304 + Math.floor(py / cell), c = cells.get(key);
+      if (!c) { c = { n: 0, sx: 0, sy: 0, st: s, items: [], minX: s.x, maxX: s.x, minY: s.y, maxY: s.y }; cells.set(key, c); out.push(c); }
       c.n++; c.sx += px; c.sy += py;
       if (c.items.length < 40) c.items.push(s);
       if (s.x < c.minX) c.minX = s.x; if (s.x > c.maxX) c.maxX = s.x; if (s.y < c.minY) c.minY = s.y; if (s.y > c.maxY) c.maxY = s.y;

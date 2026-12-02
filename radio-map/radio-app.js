@@ -2,22 +2,26 @@
 (function () {
   var R = RadioCore, $ = function (id) { return document.getElementById(id); };
   RadioPlayer.setProxy(RM.settings.proxy); RadioPlayer.setVolume(RM.settings.vol);
+  var bar = $('loadBar'), tilesBusy = false, dataBusy = false;
+  function bars() { bar.hidden = !(tilesBusy || dataBusy); }
+  RadioMap.onLoading(function (on) { tilesBusy = on; bars(); });
   RadioMap.init($('map'), RM.state.view, RM.state.layer);
   RM.fillMap(); RM.fillFilters(); RM.fillFav(); RM.fillData('');
   RadioMap.setFavs(RM.favSet);
   RadioMap.map().on('moveend', RM.saveState);
 
   var status = $('status'), cur = null, title = { text: '', st: 'none' };
-  function setStatus(html, retry) {
-    status.hidden = !html; status.textContent = html || '';
+  function setStatus(html, retry, spin) {
+    status.hidden = !html; status.textContent = html || ''; dataBusy = !!spin; bars();
+    if (html && spin) { var sp = document.createElement('span'); sp.className = 'rm-spin'; status.prepend(sp); }
     if (retry) { var b = document.createElement('button'); b.textContent = 'Повторити'; b.title = 'Спробувати завантажити станції ще раз'; b.onclick = function () { RM.reload(false); }; status.append(' ', b); }
   }
   // завантаження бази станцій (кеш на добу)
   RM.reload = async function (force) {
-    setStatus('Завантажую станції…');
+    setStatus('Завантажую станції…', false, true);
     try {
-      var r = await RadioApi.load(force, function (n) { setStatus('Завантажую станції… ' + (n / 1048576).toFixed(1).replace('.', ',') + ' МБ'); });
-      RM.all = R.prepareAll(r.list); RM.fillFilters(); RM.apply(); RM.afterFavChange();
+      var r = await RadioApi.load(force, function (n) { setStatus('Завантажую станції… ' + (n / 1048576).toFixed(1).replace('.', ',') + ' МБ', false, true); });
+      RM.all = R.prepareAll(r.list); RM.fillFilters(); RM.apply(); RM.afterFavChange(); RadioMap.fadeIn();
       RM.fillData('Станцій з координатами: ' + RM.all.length.toLocaleString('uk') + '. Оновлено ' + R.fmtAge(Date.now() - r.t) + (r.fromCache ? ' (з кешу браузера)' : '') + '.' + (r.stale ? ' Свіжі дані не вдалося отримати: ' + r.error : ''));
       setStatus(r.stale ? 'Не вдалося оновити базу, показано збережену.' : '');
       if (r.stale) setTimeout(function () { setStatus(''); }, 5000);
@@ -34,11 +38,13 @@
     if (c.n === 1) return RM.onStation(c.st, false);
     if (!RadioMap.fitCluster(c) || RadioMap.map().getZoom() >= 17) showGroup(c);
   });
-  RadioMap.on('hover', function (c, pt) {
+  var hoverQ = null, hoverRaf = 0; // підказку під курсором оновлюємо не частіше за кадр
+  RadioMap.on('hover', function (c, pt) { hoverQ = [c, pt]; if (!hoverRaf) hoverRaf = requestAnimationFrame(function () { hoverRaf = 0; showHover(hoverQ[0], hoverQ[1]); }); });
+  function showHover(c, pt) {
     var h = $('hov'); if (!c || !pt) { h.hidden = true; return; }
     h.textContent = c.n === 1 ? c.st.n + (c.st.c ? ' · ' + c.st.c : '') : c.n + ' станцій: ' + c.st.n + ' та ін.';
     h.style.left = Math.min(pt.x + 14, innerWidth - 220) + 'px'; h.style.top = (pt.y + 14) + 'px'; h.hidden = false;
-  });
+  }
   function showGroup(c) {
     var box = $('groupList'); box.textContent = ''; $('groupT').textContent = 'Тут станцій: ' + c.n + (c.n > c.items.length ? ' (перші ' + c.items.length + ')' : '');
     c.items.forEach(function (s) { box.appendChild(RM.stationButton(s)); }); $('group').hidden = false;
