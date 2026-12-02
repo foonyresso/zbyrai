@@ -23,6 +23,7 @@
       const b = document.createElement('button'); b.textContent = ExportCore.PROVIDERS[p].name; b.title = ExportCore.PROVIDERS[p].desc; b.classList.toggle('on', p === cur.provider);
       b.onclick = () => setLayer(ExportCore.layerFor(p, ExportCore.nearestKind(p, cur.kind))); pv.appendChild(b);
     });
+    const si = $('srcInfo'), l1 = document.createElement('div'), l2 = document.createElement('div'); si.textContent = ''; l1.textContent = 'Підпис: ' + cur.credit; l2.textContent = 'Ліцензія: ' + (cur.license || 'див. сайт джерела'); l2.className = 'sub'; si.append(l1, l2);
     ExportCore.kindsOf(cur.provider).forEach(kd => {
       const k = ExportCore.layerFor(cur.provider, kd), b = document.createElement('button'); b.dataset.layer = k; b.textContent = ExportCore.KINDS[kd]; b.classList.toggle('on', k === S.layer);
       b.title = SRC[k].desc + (SRC[k].native < 19 ? `. Найбільший масштаб ${SRC[k].native}` : '') + (SRC[k].polite ? '. Волонтерський сервер: знімок великих ділянок качається обережно' : ''); b.onclick = () => setLayer(k); ly.appendChild(b);

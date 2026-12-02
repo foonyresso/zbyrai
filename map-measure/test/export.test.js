@@ -73,10 +73,14 @@ test('джерело × тип: пара однозначна, типи зале
   const base = Object.keys(X.SOURCES).filter(k => !X.SOURCES[k].overlay);
   const pairs = base.map(k => X.SOURCES[k].provider + '/' + X.SOURCES[k].kind); assert.strictEqual(new Set(pairs).size, pairs.length); // жодних двох шарів з однаковою парою
   base.forEach(k => assert.strictEqual(X.layerFor(X.SOURCES[k].provider, X.SOURCES[k].kind), k));
-  assert.deepStrictEqual(X.kindsOf('esri'), ['sat', 'scheme', 'topo', 'relief']); assert.deepStrictEqual(X.kindsOf('osm'), ['scheme']); assert.ok(X.kindsOf('cyclo').length === 1);
+  assert.deepStrictEqual(X.kindsOf('esri'), ['sat', 'scheme', 'topo', 'relief']); assert.deepStrictEqual(X.kindsOf('usgs'), ['sat', 'topo']); assert.deepStrictEqual(X.kindsOf('eox'), ['sat', 'relief']); assert.deepStrictEqual(X.kindsOf('osm'), ['scheme']); assert.ok(X.kindsOf('cyclo').length === 1);
   assert.strictEqual(X.nearestKind('esri', 'topo'), 'topo'); assert.strictEqual(X.nearestKind('osm', 'sat'), 'scheme'); assert.strictEqual(X.nearestKind('otm', 'sat'), 'topo'); assert.strictEqual(X.nearestKind('cyclo', 'topo'), 'bike');
   assert.strictEqual(X.layerFor('osmfr', X.nearestKind('osmfr', 'scheme')), 'osmfr');
-  assert.ok(X.providersList().length >= 6);
+  assert.ok(X.providersList().length >= 10);
+  const b = { south: 50.45, north: 50.46, west: 30.5, east: 30.52 };
+  assert.deepStrictEqual(X.plan(b, { src: 'sat', zoom: 15, fmt: 'png', overlays: ['bnd', 'rail'] }).layers, ['sat', 'bnd']); // OpenRailwayMap лише на карті
+  assert.strictEqual(X.plan(b, { src: 'eox', zoom: 'max', fmt: 'png' }).zoom, 14); assert.ok(X.plan(b, { src: 'hot', zoom: 17, fmt: 'png' }).polite);
 });
+test('кожне джерело має ліцензію й підпис для інтерфейсу', () => { Object.keys(X.SOURCES).forEach(k => { const o = X.SOURCES[k]; assert.ok(o.credit, k); if (!o.overlay) assert.ok(o.license, k); }); });
 console.log(failed ? `\n${failed} не пройдено` : '\nУсі перевірки пройдено');
 process.exit(failed ? 1 : 0);

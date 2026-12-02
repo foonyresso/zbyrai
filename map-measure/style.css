@@ -51,7 +51,7 @@ body.clean .rail, body.clean .drawer, body.clean .bar, body.clean .top, body.cle
   #info { left: 12px; bottom: 12px; pointer-events: auto; }
 }
 .rail { max-height: calc(100vh - 76px); overflow-y: auto; scrollbar-width: none; }
-.rail-h { font-size: 8.5px; text-transform: uppercase; letter-spacing: .02em; color: var(--faint); margin: 6px 0 -2px 0; width: 62px; text-align: center; white-space: nowrap; }
+.rail-h { font-size: 7.5px; text-transform: uppercase; letter-spacing: 0; color: var(--faint); margin: 6px 0 -2px 0; width: 62px; text-align: center; white-space: nowrap; }
 .rail-h:first-child { margin-top: 0; }
 .rail button#btnLoc.on { background: var(--accent-glow); border-color: var(--accent); color: var(--accent-hi); }
 .drawer { top: 66px; }

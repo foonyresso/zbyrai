@@ -16,7 +16,8 @@
   const grp = L.layerGroup().addTo(map);
   let rect = null, drawing = false, abort = null;
   const fmtLL = (lat, lng) => lat.toFixed(5) + ', ' + lng.toFixed(5);
-  const overlays = () => (P.over && MM.overlayKeys ? MM.overlayKeys() : []);
+  const overlays = () => (P.over && MM.overlayKeys ? MM.overlayKeys() : []).filter(k => !X.SOURCES[k].noExport);
+  const skipped = () => (MM.overlayKeys ? MM.overlayKeys() : []).filter(k => X.SOURCES[k].noExport);
   const planNow = () => X.plan(P.bounds, { src: P.src, overlays: overlays(), zoom: P.zoom, fmt: P.fmt, side: X.SIZES[P.size], maxZoom: 19 });
 
   // ---- рамка на карті ----
@@ -99,7 +100,8 @@
 
   // ---- оцінка й попередження ----
   function update() {
-    $('exOverList').textContent = MM.overlayKeys && MM.overlayKeys().length ? MM.overlayKeys().map(k => X.SOURCES[k].name).join(', ') : 'немає';
+    $('exOverList').textContent = overlays().length ? overlays().map(k => X.SOURCES[k].name).join(', ') : 'немає';
+    $('exOverList').title = skipped().length ? 'Не додаються до знімка: ' + skipped().map(k => X.SOURCES[k].name).join(', ') + ' (сервіс забороняє масові запити)' : '';
     const info = $('exInfo'), go = $('exGo'), pv = $('exPreview');
     pv.disabled = !P.bounds; $('exClear').disabled = !P.bounds;
     if (!P.bounds) { info.innerHTML = '<span class="sub">Ділянки ще немає: натисни «Виділити на карті» й протягни прямокутник.</span>'; go.disabled = false; $('exWhy').hidden = true; $('exFit').hidden = true; return; }
@@ -121,6 +123,7 @@
       <div>На землі: ${C.fmtLen(w)} × ${C.fmtLen(h)} · ${C.fmtArea(C.polyArea([{ lat: b.north, lng: b.west }, { lat: b.north, lng: b.east }, { lat: b.south, lng: b.east }, { lat: b.south, lng: b.west }]))}</div>
       <div class="big">${pl.area.w} × ${pl.area.h} пкс</div>
       <div>${X.fmtPx(pl.pixels)} · масштаб карти <b>${pl.zoom}</b>${P.zoom === 'max' ? ' (найбільший можливий для цього типу карти й ділянки' + (pl.zoom < 19 ? ', ліміт плиток' : '') + ')' : P.zoom === 'auto' ? ' (авто: усе в один файл)' : ''}</div>
+      <div class="sub">Ліцензія: ${X.SOURCES[P.src].license || 'див. сайт джерела'}</div>
       <div>Шари: ${pl.scale > 1 ? '×' + pl.scale + ' (чіткіші плитки) · ' : ''}${pl.layers.map(k => X.SOURCES[k].name).join(' + ')}</div>
       <div>Файлів: <b>${pl.pieces}</b>${pl.pieces > 1 ? ` (${g.cols}×${g.rows}, кожен до ${g.pw}×${g.ph})` : ''} · плиток карти: ${pl.tilesTotal}</div>
       <div>Пам'ять на один файл: ≈ ${X.fmtBytes(pl.partRamBytes)} · розмір на диску ≈ ${X.fmtBytes(pl.estBytes)} (орієнтовно)</div>
