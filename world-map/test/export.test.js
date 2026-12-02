@@ -61,7 +61,7 @@ test('типова ділянка (екран 1300×800 на масштабі 17
 });
 test('джерела карт: групи, найбільший масштаб, адреси без ключів', () => {
   const base = Object.keys(X.SOURCES).filter(k => !X.SOURCES[k].overlay);
-  assert.ok(base.length >= 8); base.forEach(k => { const o = X.SOURCES[k]; assert.ok(X.KINDS[o.kind] && X.PROVIDERS[o.provider] && o.native >= 10 && o.desc && o.credit, k); assert.ok(/^https:\/\//.test(o.url) && !/key|token|apikey/i.test(o.url), k); });
+  assert.ok(base.length >= 8); base.forEach(k => { const o = X.SOURCES[k]; assert.ok(X.KINDS[o.kind] && X.PROVIDERS[o.provider] && o.native >= 5 && o.desc && o.credit, k); assert.ok(/^https:\/\//.test(o.url) && !/key|token|apikey/i.test(o.url), k); });
   const b = { south: 50.45, north: 50.46, west: 30.5, east: 30.52 };
   const r = X.plan(b, { src: 'relief', zoom: 19, fmt: 'png' }); assert.strictEqual(r.zoom, 13); assert.strictEqual(r.zClamped, 13);
   assert.strictEqual(X.plan(b, { src: 'otm', zoom: 'max', fmt: 'png' }).zoom, 17);
@@ -82,5 +82,19 @@ test('джерело × тип: пара однозначна, типи зале
   assert.strictEqual(X.plan(b, { src: 'eox', zoom: 'max', fmt: 'png' }).zoom, 14); assert.ok(X.plan(b, { src: 'hot', zoom: 17, fmt: 'png' }).polite);
 });
 test('кожне джерело має ліцензію й підпис для інтерфейсу', () => { Object.keys(X.SOURCES).forEach(k => { const o = X.SOURCES[k]; assert.ok(o.credit, k); if (!o.overlay) assert.ok(o.license, k); }); });
+test('небесні тіла: рівнопрозірна проєкція, плитки Trek, радіуси, звичайна Земля не змінилась', () => {
+  assert.deepStrictEqual(X.providersList('moon'), ['trek_moon']); assert.ok(X.providersList().every(p => !/^trek_/.test(p)));
+  assert.deepStrictEqual(X.kindsOf('trek_mercury').sort(), ['color', 'mosaic']);
+  assert.ok(Math.abs(X.BODIES.moon.R - 1737400) < 1 && Math.abs(X.BODIES.mars.R - 3389500) < 1 && X.BODIES.earth.crs === 'merc');
+  assert.strictEqual(X.lngToX(180, 0, 'eq'), 512); assert.strictEqual(X.latToY(-90, 0, 'eq'), 256); assert.strictEqual(X.lngToX(180, 0), 256);
+  assert.ok(Math.abs(X.yToLat(X.latToY(33, 4, 'eq'), 4, 'eq') - 33) < 1e-9 && Math.abs(X.xToLng(X.lngToX(-100, 4, 'eq'), 4, 'eq') + 100) < 1e-9);
+  assert.strictEqual(X.wrapX(-1, 3, 'eq'), 15); assert.strictEqual(X.wrapX(-1, 3), 7);
+  assert.strictEqual(X.tileUrl('marsviking', 3, 5, 2), 'https://trek.nasa.gov/tiles/Mars/EQ/Mars_Viking_MDIM21_ClrMosaic_global_232m/1.0.0/default/default028mm/3/2/5.jpg');
+  const b = { south: -10, north: 10, west: 20, east: 50 };
+  const p = X.plan(b, { src: 'moonlola', zoom: 'max', fmt: 'png', overlays: ['bnd'] });
+  assert.strictEqual(p.zoom, 5); assert.deepStrictEqual(p.layers, ['moonlola']); assert.strictEqual(p.crs, 'eq'); assert.strictEqual(p.body, 'moon');
+  assert.strictEqual(X.plan(b, { src: 'ceres', zoom: 19, fmt: 'png' }).zClamped, 5);
+  assert.ok(X.plan({ south: -90, north: 90, west: -180, east: 180 }, { src: 'marsmola', zoom: 'auto', fmt: 'jpg' }).area.h > 0);
+});
 console.log(failed ? `\n${failed} не пройдено` : '\nУсі перевірки пройдено');
 process.exit(failed ? 1 : 0);

@@ -9,8 +9,6 @@
 #exInfo:empty { display: block; }
 #layerSeg button { text-align: left; }
 #layerSeg button.on { background: var(--accent-glow); border-color: var(--accent); color: var(--accent-hi); }
-/* картки точок і результату не ховаємо під відкритим меню */
-@media (min-width: 761px) { body.zb-panel .route, body.zb-panel #info { left: 430px; } }
 #exWhy { color: #ffb4a8; background: rgba(224, 90, 70, .12); border: 1px solid rgba(224, 90, 70, .5); border-radius: 8px; padding: 8px 10px; font-size: 13px; line-height: 1.45; }
 #exSoft { color: #ffd9a0; background: rgba(224, 164, 88, .12); border: 1px solid rgba(224, 164, 88, .5); border-radius: 8px; padding: 8px 10px; font-size: 13px; line-height: 1.45; display: flex; flex-direction: column; gap: 8px; }
 #exSoft[hidden] { display: none; }
