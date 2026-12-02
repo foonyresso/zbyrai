@@ -4,6 +4,8 @@
 #map { position: absolute; inset: 0; z-index: 0; background: #0b0b0e; }
 #map.leaflet-drag-target { cursor: grabbing; }
 .leaflet-container { font: inherit; }
+.rm-fade { animation: rmfade .7s ease; }
+@keyframes rmfade { from { opacity: 0; } to { opacity: 1; } }
 .rm-canvas { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 450; }
 [hidden] { display: none !important; }
 .drawer label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); }

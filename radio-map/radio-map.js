@@ -14,6 +14,8 @@
     canvas = L.DomUtil.create('canvas', 'rm-canvas leaflet-zoom-animated', map.getPanes().overlayPane); ctx = canvas.getContext('2d');
     map.on('zoomend', function () { if (map.getZoom() > map.getMaxZoom()) map.setZoom(map.getMaxZoom()); }); // якщо зум дійшов після зміни джерела
     map.on('moveend resize', schedule); // zoomend теж дає moveend: один перемал на рух
+    canvas.addEventListener('animationend', function () { canvas.classList.remove('rm-fade'); });
+    map.on('zoom', function () { if (!map._animatingZoom) animateZoom(map.getCenter(), map.getZoom()); }); // pinch і зум без анімації
     map.on('zoomanim', function (e) { animateZoom(e.center, e.zoom); }); // під час плавного зуму полотно масштабується ціле, без перемалювання
     map.on('click', function (e) { var it = hit(e.containerPoint); if (it) handlers.pick(it); });
     map.on('mousemove', function (e) { var it = hit(e.containerPoint); map.getContainer().style.cursor = it ? 'pointer' : ''; handlers.hover(it, e.containerPoint); });
@@ -84,7 +86,7 @@
     init: init, setBase: setBase, setStations: setStations, redraw: redraw, flyTo: flyTo, fitCluster: fitCluster,
     setFavs: function (f) { favs = f || {}; schedule(); }, setPlaying: function (id) { playingId = id || ''; schedule(); },
     onLoading: function (f) { loadCb = f; },
-    fadeIn: function () { canvas.style.transition = 'none'; canvas.style.opacity = '0'; void canvas.offsetWidth; canvas.style.transition = 'opacity .7s ease'; canvas.style.opacity = '1'; },
+    fadeIn: function () { canvas.classList.remove('rm-fade'); void canvas.offsetWidth; canvas.classList.add('rm-fade'); }, // CSS-анімація, а не inline transition: вона зламала б плавний зум полотна
     on: function (n, f) { handlers[n] = f; }, base: function () { return cur; }, baseKeys: BASE,
     view: function () { var c = map.getCenter(); return [+c.lat.toFixed(4), +c.lng.toFixed(4), map.getZoom()]; }, map: function () { return map; }
   };
