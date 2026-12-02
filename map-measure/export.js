@@ -3,9 +3,9 @@
   const X = ExportCore, C = MeasureCore, $ = id => document.getElementById(id), { map, S, toast } = window.MM;
   const KEY = 'mm_export';
   const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  const P = { bounds: null, src: S.layer || 'sat', over: true, zoom: 'max', fmt: 'png', size: mobile ? 'safe' : 'mid', multi: 'zip', credit: false };
+  const P = { bounds: null, src: S.layer === 'osm' ? 'cvoy' : (S.layer || 'sat'), over: true, zoom: 'max', fmt: 'png', size: mobile ? 'safe' : 'mid', multi: 'zip', credit: false };
   try { Object.assign(P, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* не критично */ }
-  if (P.v !== 2) { P.v = 2; P.zoom = 'max'; } // стару типову 19 замінюємо на «максимальний за лімітом»
+  if (P.v !== 3) { P.v = 3; P.zoom = 'max'; if (P.src === 'osm') P.src = 'cvoy'; } // стару типову 19 замінюємо на «максимальний за лімітом»
   const b0 = P.bounds;
   if (!b0 || ![b0.south, b0.west, b0.north, b0.east].every(Number.isFinite)) P.bounds = null; else P.bounds = X.normBounds(b0);
   const note = t => { $('exNote').textContent = t; toast(t); };
@@ -96,8 +96,8 @@
     // підбір найбільшого масштабу, за якого ділянка вміщується в ліміт плиток
     let fit = 0; if (pl.overLimit) for (let z = pl.zoom - 1; z >= 3; z--) if (X.area(P.bounds, z).tiles <= pl.maxTiles) { fit = z; break; }
     $('exFit').hidden = !fit; $('exFit').dataset.z = fit; $('exFit').textContent = 'Підібрати масштаб ' + fit;
-    const osm = pl.layers.includes('osm');
-    if (pl.overLimit) warn.push(`Ділянка завелика: ${pl.tilesUnique} плиток, а можна не більше ${pl.maxTiles}. ` + (osm ? 'Для «Схеми» ліміт малий: OpenStreetMap забороняє масове завантаження плиток. ' : '') + (fit ? `Що робити: натисни «Підібрати масштаб ${fit}»` : 'Що робити: зменш ділянку') + (osm ? ', або перемкни «Карта» на «Супутник» чи «Топо» (там ліміт великий).' : ' чи зменш ділянку.'));
+    const osm = pl.layers.includes('osm'), sharp = pl.layers.includes('cvoy');
+    if (pl.overLimit) warn.push(`Ділянка завелика: ${pl.tilesUnique} плиток, а можна не більше ${pl.maxTiles}. ` + (osm ? 'Для «Схеми (OSM)» ліміт малий, бо OpenStreetMap забороняє масове завантаження плиток; ліміт залежить від розміру ділянки й масштабу (чим більший масштаб, тим менша ділянка влізе). ' : '') + (fit ? `Що робити: натисни «Підібрати масштаб ${fit}»` : 'Що робити: зменш ділянку') + (osm ? ', або вибери «Схема чітка (CARTO)», «Супутник» чи «Топо» (там ліміт більший).' : ' чи зменш ділянку.'));
     else if (pl.tilesTotal > 3000) warn.push(`Це довго: ≈ ${pl.tilesTotal} плиток. Можна скасувати будь-коли.`);
     if (pl.partRamBytes > 600 * 1048576) warn.push('Одна частина потребує багато пам\'яті, на слабкому ПК чи в Safari може не вийти: обери менший розмір картинки.');
     if (pl.zoom >= 18 && P.src === 'sat') warn.push('У багатьох місцях супутникових знімків немає на найбільшому наближенні (сірі плитки): перевір кнопкою «Перевірити центр».');
@@ -105,7 +105,7 @@
       <div>На землі: ${C.fmtLen(w)} × ${C.fmtLen(h)} · ${C.fmtArea(C.polyArea([{ lat: b.north, lng: b.west }, { lat: b.north, lng: b.east }, { lat: b.south, lng: b.east }, { lat: b.south, lng: b.west }]))}</div>
       <div class="big">${pl.area.w} × ${pl.area.h} пкс</div>
       <div>${X.fmtPx(pl.pixels)} · масштаб карти <b>${pl.zoom}</b>${P.zoom === 'max' ? ' (найбільший можливий для цього типу карти й ділянки' + (pl.zoom < 19 ? ', ліміт плиток' : '') + ')' : P.zoom === 'auto' ? ' (авто: усе в один файл)' : ''}</div>
-      <div>Шари: ${pl.layers.map(k => X.SOURCES[k].name).join(' + ')}</div>
+      <div>Шари: ${pl.scale > 1 ? '×' + pl.scale + ' (чіткіші плитки) · ' : ''}${pl.layers.map(k => X.SOURCES[k].name).join(' + ')}</div>
       <div>Файлів: <b>${pl.pieces}</b>${pl.pieces > 1 ? ` (${g.cols}×${g.rows}, кожен до ${g.pw}×${g.ph})` : ''} · плиток карти: ${pl.tilesTotal}</div>
       <div>Пам'ять на один файл: ≈ ${X.fmtBytes(pl.partRamBytes)} · розмір на диску ≈ ${X.fmtBytes(pl.estBytes)} (орієнтовно)</div>
       ${warn.map(t => `<div class="warn">${t}</div>`).join('')}`;
@@ -127,7 +127,7 @@
         if (t.ty < 0 || t.ty >= Math.pow(2, z)) return;
         const bms = await Promise.all(pl.layers.map(async k => { const r = await fetch(X.tileUrl(k, z, X.wrapX(t.tx, z), t.ty), { mode: 'cors' }); return r.ok ? createImageBitmap(await r.blob()) : null; }));
         if (!bms[0]) bad++;
-        bms.forEach(b => { if (b) { ctx.drawImage(b, t.dx, t.dy); b.close(); } });
+        bms.forEach(b => { if (b) { ctx.drawImage(b, t.dx, t.dy, 256, 256); b.close(); } });
       } catch (e) { bad++; }
     }));
     note(bad ? 'Частину плиток у центрі не вдалося завантажити: спробуй менший масштаб' : 'Так виглядатиме центр ділянки на масштабі ' + z + '. Сірі плитки: знімків тут немає, зменш масштаб.');

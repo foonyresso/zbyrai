@@ -59,7 +59,7 @@
             var t = list[qi++];
             for (var li = 0; li < pl.layers.length; li++) { // основна карта, потім шари поверх неї, по порядку
               var bmp = await getTile(pl.layers[li], a.z, t.tx, t.ty, signal, st);
-              if (bmp) ctx.drawImage(bmp, t.dx, t.dy); else if (li === 0) missing++;
+              if (bmp) ctx.drawImage(bmp, t.dx, t.dy, a.ts, a.ts); else if (li === 0) missing++;
               done++;
             }
             if (st.ok === 0 && st.fail >= 12) throw new Error('Сервер карт не віддає плитки (мережа, блокування або обмеження доступу' + (st.err ? ': ' + st.err : '') + ').');

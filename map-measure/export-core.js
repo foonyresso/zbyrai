@@ -5,7 +5,8 @@
   var ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
   var SOURCES = {
     sat: { name: 'Супутник', url: ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', credit: 'Знімки © Esri, Maxar, Earthstar Geographics', maxTiles: 12000, bytesPx: 2.2 },
-    osm: { name: 'Схема', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', credit: '© OpenStreetMap', maxTiles: 100, bytesPx: 0.3 }, // OSM забороняє масове завантаження: лише ділянка розміром з екран
+    osm: { name: 'Схема', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', credit: '© OpenStreetMap', maxTiles: 300, bytesPx: 0.3 }, // OSM забороняє масове завантаження: лише невеликі ділянки (кілька екранів)
+    cvoy: { exportOnly: true, scale: 2, name: 'Схема чітка (CARTO, ×2)', url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png', credit: '© CARTO, © OpenStreetMap contributors', maxTiles: 1500, bytesPx: 0.15 }, // плитки 512 пкс: удвічі чіткіший текст на тому ж масштабі
     topo: { name: 'Топо', url: ESRI + 'World_Topo_Map/MapServer/tile/{z}/{y}/{x}', credit: 'Карта © Esri, HERE, Garmin, FAO, NOAA, USGS, OpenStreetMap', maxTiles: 12000, bytesPx: 1 },
     street: { name: 'Вулиці', url: ESRI + 'World_Street_Map/MapServer/tile/{z}/{y}/{x}', credit: 'Карта © Esri, HERE, Garmin, OpenStreetMap', maxTiles: 12000, bytesPx: 0.6 },
     // шари поверх основної карти (прозорі плитки)
@@ -35,13 +36,13 @@
   }
 
   // розмір картинки в пікселях на масштабі z, зсув у світових пікселях і діапазон плиток
-  function area(b, z) {
-    b = normBounds(b);
-    var px0 = Math.round(lngToX(b.west, z)), px1 = Math.round(lngToX(b.east, z));
-    var py0 = Math.round(latToY(b.north, z)), py1 = Math.round(latToY(b.south, z));
+  function area(b, z, scale) {
+    b = normBounds(b); scale = scale || 1; var ts = TS * scale; // scale 2: плитки 512 пкс, картинка вдвічі більша
+    var px0 = Math.round(lngToX(b.west, z) * scale), px1 = Math.round(lngToX(b.east, z) * scale);
+    var py0 = Math.round(latToY(b.north, z) * scale), py1 = Math.round(latToY(b.south, z) * scale);
     var w = Math.max(1, px1 - px0), h = Math.max(1, py1 - py0);
-    var tx0 = Math.floor(px0 / TS), tx1 = Math.floor((px0 + w - 1) / TS), ty0 = Math.floor(py0 / TS), ty1 = Math.floor((py0 + h - 1) / TS);
-    return { z: z, px0: px0, py0: py0, w: w, h: h, tx0: tx0, tx1: tx1, ty0: ty0, ty1: ty1, tiles: (tx1 - tx0 + 1) * (ty1 - ty0 + 1) };
+    var tx0 = Math.floor(px0 / ts), tx1 = Math.floor((px0 + w - 1) / ts), ty0 = Math.floor(py0 / ts), ty1 = Math.floor((py0 + h - 1) / ts);
+    return { z: z, ts: ts, scale: scale, px0: px0, py0: py0, w: w, h: h, tx0: tx0, tx1: tx1, ty0: ty0, ty1: ty1, tiles: (tx1 - tx0 + 1) * (ty1 - ty0 + 1) };
   }
 
   // розбиття w×h на сітку частин: кожна сторона ≤ side, площа ≤ side²
@@ -58,32 +59,32 @@
 
   // плитки однієї частини (індекси x можуть виходити за межі світу: їх загортає wrapX)
   function tilesOf(a, part) {
-    var x0 = a.px0 + part.ox, y0 = a.py0 + part.oy, out = [];
-    var tx0 = Math.floor(x0 / TS), tx1 = Math.floor((x0 + part.w - 1) / TS), ty0 = Math.floor(y0 / TS), ty1 = Math.floor((y0 + part.h - 1) / TS);
-    for (var ty = ty0; ty <= ty1; ty++) for (var tx = tx0; tx <= tx1; tx++) out.push({ tx: tx, ty: ty, dx: tx * TS - x0, dy: ty * TS - y0 });
+    var ts = a.ts || TS, x0 = a.px0 + part.ox, y0 = a.py0 + part.oy, out = [];
+    var tx0 = Math.floor(x0 / ts), tx1 = Math.floor((x0 + part.w - 1) / ts), ty0 = Math.floor(y0 / ts), ty1 = Math.floor((y0 + part.h - 1) / ts);
+    for (var ty = ty0; ty <= ty1; ty++) for (var tx = tx0; tx <= tx1; tx++) out.push({ tx: tx, ty: ty, dx: tx * ts - x0, dy: ty * ts - y0 });
     return out;
   }
   function wrapX(tx, z) { var n = Math.pow(2, z); return ((tx % n) + n) % n; }
   function tileUrl(src, z, x, y) { return SOURCES[src].url.replace('{s}', 'a').replace('{z}', z).replace('{x}', x).replace('{y}', y); }
 
   // найбільший масштаб (між minZ і maxZ), за якого вся ділянка вміщується в одну картинку
-  function fitZoom(b, minZ, maxZ, side) {
-    for (var z = maxZ; z > minZ; z--) { var a = area(b, z); if (a.w <= side && a.h <= side) return z; }
+  function fitZoom(b, minZ, maxZ, side, scale) {
+    for (var z = maxZ; z > minZ; z--) { var a = area(b, z, scale); if (a.w <= side && a.h <= side) return z; }
     return minZ;
   }
 
   // повний план: масштаб, розміри, сітка частин, оцінки
   function plan(b, opt) {
-    var src = SOURCES[opt.src] && !SOURCES[opt.src].overlay ? opt.src : 'sat', ovs = (opt.overlays || []).filter(function (k) { return SOURCES[k] && SOURCES[k].overlay; }), layers = [src].concat(ovs), side = opt.side || SIZES.mid, fmt = FMT[opt.fmt] ? opt.fmt : 'png';
+    var src = SOURCES[opt.src] && !SOURCES[opt.src].overlay ? opt.src : 'sat', scale = SOURCES[src].scale || 1, ovs = (opt.overlays || []).filter(function (k) { return SOURCES[k] && SOURCES[k].overlay; }), layers = [src].concat(ovs), side = opt.side || SIZES.mid, fmt = FMT[opt.fmt] ? opt.fmt : 'png';
     if (fmt === 'webp') side = Math.min(side, 16383);
     var cap = layers.reduce(function (m, l) { return Math.min(m, SOURCES[l].maxTiles); }, 1e9), z;
-    if (opt.zoom === 'auto') z = fitZoom(b, opt.minZoom || 10, opt.maxZoom || 19, side);
-    else if (opt.zoom === 'max') { z = opt.minZoom || 3; for (var zz = opt.maxZoom || 19; zz >= (opt.minZoom || 3); zz--) if (area(b, zz).tiles <= cap) { z = zz; break; } } // найбільший масштаб у ліміті плиток цього типу карти
+    if (opt.zoom === 'auto') z = fitZoom(b, opt.minZoom || 10, opt.maxZoom || 19, side, scale);
+    else if (opt.zoom === 'max') { z = opt.minZoom || 3; for (var zz = opt.maxZoom || 19; zz >= (opt.minZoom || 3); zz--) if (area(b, zz, scale).tiles <= cap) { z = zz; break; } } // найбільший масштаб у ліміті плиток цього типу карти
     else z = +opt.zoom;
-    var a = area(b, z), g = grid(a.w, a.h, side);
+    var a = area(b, z, scale), g = grid(a.w, a.h, side);
     var k = FMT[fmt].k * layers.reduce(function (m, l) { return Math.max(m, SOURCES[l].bytesPx); }, 0) * (fmt === 'png' && ovs.length ? 1.2 : 1);
     return {
-      src: src, layers: layers, fmt: fmt, side: side, zoom: z, area: a, grid: g, pieces: g.parts.length,
+      src: src, scale: scale, layers: layers, fmt: fmt, side: side, zoom: z, area: a, grid: g, pieces: g.parts.length,
       pixels: a.w * a.h, tilesUnique: a.tiles, tilesTotal: layers.length * g.parts.reduce(function (s, p) { return s + tilesOf(a, p).length; }, 0),
       partRamBytes: g.pw * g.ph * 4 * 2, // полотно RGBA + буфер кодування (з запасом)
       estBytes: a.w * a.h * k,

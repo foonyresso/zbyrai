@@ -132,7 +132,7 @@
     <div class="zb-card" id="exInfo" aria-live="polite"></div>
     <h2>Параметри</h2>
     <label title="З якої карти брати знімок">Карта
-      <select id="exSrc" title="Тип карти для знімка. Схема (OpenStreetMap) має малий ліміт: сервер забороняє масове завантаження"><option value="sat">Супутник</option><option value="osm">Схема (малі ділянки)</option><option value="topo">Топо (рельєф, річки)</option><option value="street">Вулиці</option></select></label>
+      <select id="exSrc" title="Тип карти для знімка. «Схема чітка» (CARTO) дає плитки ×2: текст чіткий навіть на масштабі 17. Схема OpenStreetMap має малий ліміт плиток: сервер забороняє масове завантаження"><option value="sat">Супутник</option><option value="cvoy">Схема чітка (CARTO, текст удвічі чіткіший)</option><option value="osm">Схема OpenStreetMap (малі ділянки)</option><option value="topo">Топо (рельєф, річки)</option><option value="street">Вулиці</option></select></label>
     <label class="row" title="Накласти на знімок шари, які зараз увімкнено в меню «Шари» (кордони, дороги, назви)"><input type="checkbox" id="exOver" title="Додати до знімка увімкнені шари"> З увімкненими шарами: <b id="exOverList">немає</b></label>
     <label title="Масштаб карти: 19 найбільший. Кожен крок менший удвічі зменшує картинку по сторонах">Масштаб
       <select id="exZoom" title="Масштаб карти (19 — максимальне наближення)"></select></label>

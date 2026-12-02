@@ -14,7 +14,7 @@
     .setView([S.view[0], S.view[1]], S.view[2]);
   // основні карти беремо з ExportCore.SOURCES (ті самі адреси використовує знімок ділянки)
   const SRC = ExportCore.SOURCES, tiles = {};
-  Object.keys(SRC).filter(k => !SRC[k].overlay).forEach(k => { tiles[k] = L.tileLayer(SRC[k].url, { maxZoom: 19, attribution: SRC[k].credit }); });
+  Object.keys(SRC).filter(k => !SRC[k].overlay && !SRC[k].exportOnly).forEach(k => { tiles[k] = L.tileLayer(SRC[k].url, { maxZoom: 19, attribution: SRC[k].credit }); });
   L.control.zoom({ position: 'bottomright', zoomInTitle: 'Наблизити', zoomOutTitle: 'Віддалити' }).addTo(map);
   const SRC_BASE = {}; Object.keys(tiles).forEach(k => { SRC_BASE[k] = SRC[k]; });
   const grp = L.layerGroup().addTo(map);

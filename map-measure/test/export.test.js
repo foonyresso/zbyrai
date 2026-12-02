@@ -33,12 +33,20 @@ test('запобіжник OSM менший, ніж Esri; адреса плит�
   assert.strictEqual(X.tileUrl('osm', 5, 3, 7), 'https://tile.openstreetmap.org/5/3/7.png');
 });
 test('формат розмірів', () => { assert.strictEqual(X.fmtBytes(500 * 1048576), '500 МБ'); assert.strictEqual(X.fmtBytes(1.5 * 1073741824), '1,5 ГБ'); assert.ok(X.fmtPx(64e6).includes('Мпкс')); });
-test('масштаб «max»: схема OSM вміщується в 100 плиток, супутник бере 19', () => {
+test('масштаб «max»: схема OSM вміщується в ліміт плиток, супутник бере 19', () => {
   const b = { south: 50.44, north: 50.46, west: 30.50, east: 30.54 };
   const o = X.plan(b, { src: 'osm', zoom: 'max', fmt: 'png' }), s = X.plan(b, { src: 'sat', zoom: 'max', fmt: 'png' });
-  assert.ok(o.zoom < 19 && !o.overLimit && o.tilesUnique <= 100); assert.ok(X.area(b, o.zoom + 1).tiles > 100);
+  assert.ok(o.zoom < 19 && !o.overLimit && o.tilesUnique <= 300); assert.ok(X.area(b, o.zoom + 1).tiles > 300);
   assert.strictEqual(s.zoom, 19); assert.ok(!s.overLimit);
   const huge = X.plan({ south: 40, north: 55, west: 20, east: 45 }, { src: 'sat', zoom: 'max', fmt: 'png' }); assert.ok(!huge.overLimit && huge.zoom < 19);
+});
+test('плитки ×2 (CARTO): картинка вдвічі більша, плиток стільки ж', () => {
+  const b = { south: 50.44, north: 50.45, west: 30.50, east: 30.52 };
+  const one = X.plan(b, { src: 'osm', zoom: 17, fmt: 'png' }), two = X.plan(b, { src: 'cvoy', zoom: 17, fmt: 'png' });
+  assert.ok(Math.abs(two.area.w - 2 * one.area.w) <= 1 && Math.abs(two.area.h - 2 * one.area.h) <= 1); assert.strictEqual(two.tilesUnique, one.tilesUnique); assert.strictEqual(two.area.ts, 512);
+  const t = X.tilesOf(two.area, two.grid.parts[0]); assert.ok(t.every(q => q.dx > -512 && q.dx < two.area.w && q.dy > -512 && q.dy < two.area.h));
+  assert.ok(X.tileUrl('cvoy', 17, 1, 2).endsWith('/rastertiles/voyager/17/1/2@2x.png'));
+  assert.ok(!X.plan({ south: 50.44, north: 50.46, west: 30.50, east: 30.54 }, { src: 'cvoy', zoom: 'max' }).overLimit);
 });
 console.log(failed ? `\n${failed} не пройдено` : '\nУсі перевірки пройдено');
 process.exit(failed ? 1 : 0);
