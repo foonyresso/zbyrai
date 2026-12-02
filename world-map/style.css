@@ -1,4 +1,4 @@
-/* Що тут: вигляд «Вимірювача на карті»: карта на весь екран, картка результату, мітки точок. */
+/* Що тут: вигляд «Карти світу»: карта на весь екран, картка результату, мітки точок. */
 :root { --accent: #70c1b3; --accent-hi: #9bd8cc; --accent-glow: rgba(112, 193, 179, .16); }
 .stage { --stage-bg: #0b0b0e; background: var(--stage-bg); }
 #map { position: absolute; inset: 0; background: #0b0b0e; }

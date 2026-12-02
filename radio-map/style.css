@@ -1,0 +1,56 @@
+/* Що тут: вигляд «Радіокарти»: карта на весь екран, шар точок, плеєр знизу, списки станцій у меню. */
+:root { --accent: #e8a05a; --accent-hi: #f3bf8a; --accent-glow: rgba(232, 160, 90, .16); }
+.stage { --stage-bg: #0b0b0e; background: var(--stage-bg); }
+#map { position: absolute; inset: 0; z-index: 0; background: #0b0b0e; }
+#map.leaflet-drag-target { cursor: grabbing; }
+.leaflet-container { font: inherit; }
+.rm-canvas { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 450; }
+[hidden] { display: none !important; }
+.drawer label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); }
+.drawer label.chk { flex-direction: row; align-items: center; gap: 8px; color: inherit; }
+.rail { max-height: calc(100vh - 76px); overflow-y: auto; scrollbar-width: none; }
+.rail-h { font-size: 7.5px; text-transform: uppercase; letter-spacing: 0; color: var(--faint); margin: 6px 0 -2px 0; width: 62px; text-align: center; white-space: nowrap; }
+.rail-h:first-child { margin-top: 0; }
+.top .sbox { position: relative; flex: 0 1 360px; width: min(360px, 40vw); }
+.sbox input { width: 100%; padding-right: 92px; box-sizing: border-box; }
+.sbox .scount { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: 11.5px; color: var(--faint); pointer-events: none; }
+.leaflet-control-attribution { max-width: 40vw; }
+.leaflet-top.leaflet-right { margin-top: 10px; }
+
+/* списки станцій */
+.rm-list { display: flex; flex-direction: column; gap: 4px; }
+.rm-list button { text-align: left; padding: 6px 8px; font-size: 13px; display: flex; flex-direction: column; gap: 1px; }
+.rm-list button small, .rm-group small { color: var(--faint); font-size: 11.5px; font-weight: 400; }
+.rm-list button b, .rm-group button b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+
+/* плеєр */
+.rm-player { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 8; display: flex; align-items: center; gap: 10px; padding: 8px 12px; width: min(640px, calc(100% - 24px)); box-sizing: border-box;
+  background: color-mix(in srgb, var(--panel, #1c1c22) 97%, transparent); border: 1px solid var(--line); border-radius: var(--r-md, 10px); box-shadow: 0 6px 24px rgba(0,0,0,.4); }
+.zb-panel .rm-player { left: calc(50% + 206px); width: min(640px, calc(100% - 440px)); }
+.rm-player.playing { border-color: var(--accent); }
+.rm-player .pi { flex: 1; min-width: 0; line-height: 1.35; }
+.rm-player .pn { font-weight: 700; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rm-player .pm, .rm-player .pt { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rm-player .pt { color: var(--accent-hi); }
+.rm-player .pe { font-size: 12px; color: #ff9b8a; white-space: normal; }
+.rm-player #pFav { font-size: 18px; padding: 2px 10px; } .rm-player #pFav.on { color: #f6d365; border-color: #f6d365; }
+.rm-player .vol { display: block; width: 90px; } .rm-player .vol input { width: 100%; }
+.rm-player a#pSite { font-size: 12px; color: var(--accent-hi); text-decoration: none; white-space: nowrap; }
+
+/* стан завантаження, підказка під курсором, список станцій в одному місці */
+.rm-status { left: 50%; top: 70px; transform: translateX(-50%); z-index: 9; background: #000d; color: #fff; padding: 8px 14px; font-size: 13px; border: 1px solid var(--line); }
+.rm-hov { position: absolute; z-index: 10; pointer-events: none; background: #000d; color: #fff; border-radius: 6px; padding: 3px 8px; font-size: 12px; max-width: 220px; border: 1px solid #fff3; }
+.rm-group { position: absolute; left: 50%; transform: translateX(-50%); top: 70px; z-index: 9; width: min(320px, calc(100% - 24px)); max-height: 60vh; overflow: auto; background: color-mix(in srgb, var(--panel, #1c1c22) 97%, transparent); border: 1px solid var(--line); border-radius: var(--r-md, 10px); padding: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.4); }
+.rm-group .gh { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 13px; }
+.rm-group #groupList { display: flex; flex-direction: column; gap: 4px; }
+.rm-group #groupList button { text-align: left; padding: 6px 8px; font-size: 13px; display: flex; flex-direction: column; gap: 1px; }
+.rm-group .gh button { padding: 0 8px; }
+
+@media (max-width: 760px) {
+  .top .sbox { flex: 1 1 100%; width: auto; order: 5; }
+  .leaflet-top.leaflet-right { margin-top: 112px; }
+  .rail { top: 112px; max-height: calc(100vh - 122px); }
+  .rm-player, .zb-panel .rm-player { left: 50%; width: calc(100% - 16px); flex-wrap: wrap; bottom: 8px; }
+  .rm-player .vol { width: 70px; }
+}
+@media print { .top, .rail, .drawer, .rm-player, .toast, .leaflet-control-container { display: none !important; } }

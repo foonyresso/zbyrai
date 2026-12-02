@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Радіокарта</title>
+<meta name="description" content="Радіокарта: радіостанції всього світу точками на карті, клік по точці вмикає потік. Пошук, фільтри за країною, жанром і мовою, обране. Безкоштовно.">
+<link rel="canonical" href="https://zbyrai.pages.dev/radio-map/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Zbyrai">
+<meta property="og:title" content="Радіокарта: радіо світу на карті">
+<meta property="og:description" content="Тисячі радіостанцій точками на карті: клікни й слухай. Безкоштовно.">
+<meta property="og:url" content="https://zbyrai.pages.dev/radio-map/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%2309090c%27/%3E%3Ccircle cx=%2716%27 cy=%2717%27 r=%273%27 fill=%27%23e8a05a%27/%3E%3Cpath d=%27M9 24a10 10 0 0 1 0-14M23 24a10 10 0 0 0 0-14%27 fill=%27none%27 stroke=%27%23e8a05a%27 stroke-width=%272%27 stroke-linecap=%27round%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./theme.css">
+<link rel="stylesheet" href="./zb-ui.css">
+<link rel="stylesheet" href="./vendor/leaflet.css">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body class="has-grain">
+
+<header class="top" id="top">
+  <a class="hub-back" href="../index.html" title="Повернутись на головну сторінку Zbyrai" hidden><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg><span>Zbyr<b>AI</b></span></a>
+  <div class="brand">Радіо<span>карта</span></div>
+  <form id="sBox" class="sbox" autocomplete="off" onsubmit="return false">
+    <input type="search" id="sq" placeholder="Пошук станції, країни, жанру…" title="Шукає серед станцій за назвою, країною, жанром (тегами) і мовою; слова через пробіл мають збігатися всі; карта показує лише знайдене">
+    <span id="sCount" class="scount" title="Скільки станцій показано на карті зараз"></span>
+  </form>
+  <button id="btnHelp" class="info-btn" title="Що це, для чого, як користуватися" aria-label="Що це, для чого, як користуватися">i</button>
+</header>
+
+<dialog id="help" class="help">
+  <form method="dialog"><button class="close" title="Закрити довідку" aria-label="Закрити">×</button></form>
+  <h2>Радіокарта</h2>
+  <h3>Що це</h3><p>Карта світу, на якій радіостанції стоять точками. Клікнув по точці — зазвучала станція. Дані бере безкоштовна відкрита база Radio Browser.</p>
+  <h3>Для чого</h3><p>Послухати, що грає в іншому місті чи країні, знайти станцію за жанром або мовою, зібрати своє «Обране».</p>
+  <h3>Як користуватися</h3><ol>
+    <li><b>Точки й кружечки з числом:</b> число — скільки станцій у цьому місці. Клік по кружечку наближає карту, клік по окремій точці вмикає станцію.</li>
+    <li><b>Пошук угорі:</b> за назвою, країною, жанром чи мовою; карта лишає лише знайдене.</li>
+    <li><b>Меню «Фільтри»:</b> країна, жанр, мова, мінімальний бітрейт, лише https, лише обране. «Список» показує найпопулярніші з відфільтрованих, там же кнопка «Випадкова».</li>
+    <li><b>Плеєр знизу:</b> назва, країна, жанр, бітрейт, гучність, «Стоп» і зірочка «в обране». Назва треку з'являється, лише якщо сервер потоку дозволяє браузеру читати метадані; інакше видно тільки станцію.</li>
+    <li><b>Обране:</b> зберігається в цьому браузері; у меню «Обране» його можна скопіювати, завантажити файлом і повернути імпортом.</li>
+    <li><b>Не грає?</b> Потік може бути мертвий (станція перестала мовити) або йти по http: на https-сторінці браузер такі потоки блокує, тому типово показано лише https. У «Даних» є місце для адреси проксі, яке це обходить.</li>
+  </ol>
+  <p>Станції: Radio Browser (api.radiobrowser.info), користувацька база, якість даних різна. Карта: джерело й тип обираються в меню «Карта».</p>
+</dialog>
+
+<main class="stage" id="work"><div id="map"></div>
+  <div class="zb-card rm-status" id="status" hidden></div>
+  <div class="rm-hov" id="hov" hidden></div>
+  <div class="rm-group" id="group" hidden>
+    <div class="gh"><b id="groupT"></b><button id="groupX" title="Закрити список станцій у цьому місці">×</button></div>
+    <div id="groupList"></div>
+  </div>
+  <div class="toast" id="toast"></div>
+</main>
+
+<nav class="rail" id="rail" aria-label="Меню">
+  <div class="rail-h" title="Що слухати">Слухати</div>
+  <button data-panel="list" title="Список станцій, що пройшли фільтри, найпопулярніші зверху; кнопка «Випадкова»"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg><span>Список</span></button>
+  <button data-panel="filters" title="Фільтри: країна, жанр, мова, бітрейт, лише https, лише обране"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16l-6 8v6l-4-2v-4z"/></svg><span>Фільтри</span></button>
+  <button data-panel="fav" title="Обране: збережені станції, копіювання, файл, імпорт"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg><span>Обране</span></button>
+  <div class="rail-h" title="Карта й дані">Налаштування</div>
+  <button data-panel="map" title="Джерело й тип карти: супутник, схема, топо, рельєф"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Карта</span></button>
+  <button data-panel="data" title="Оновлення бази станцій, кеш, адреса проксі"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg><span>Дані</span></button>
+</nav>
+<aside class="drawer" id="drawer" data-store="rm_panel" data-default="" hidden>
+  <button class="x" id="drawerX" title="Закрити меню">×</button>
+  <section data-panel="list">
+    <h2>Знайдені станції</h2>
+    <div class="hint" id="listInfo"></div>
+    <button id="btnRandom" title="Увімкнути випадкову станцію з тих, що пройшли фільтри, і показати її на карті">🎲 Випадкова станція</button>
+    <div class="rm-list" id="stList"></div>
+  </section>
+  <section data-panel="filters">
+    <h2>Фільтри</h2>
+    <label title="Країна станції (в дужках кількість станцій)">Країна <select id="fCountry" title="Показати станції лише цієї країни"></select></label>
+    <label title="Жанр: теги станцій, у дужках кількість">Жанр <select id="fTag" title="Показати станції лише цього жанру (тегу)"></select></label>
+    <label title="Мова мовлення станції">Мова <select id="fLang" title="Показати станції лише цією мовою"></select></label>
+    <label title="Не показувати станції з бітрейтом нижче вибраного">Бітрейт <select id="fBr" title="Мінімальний бітрейт потоку: вищий — кращий звук і більший трафік"><option value="0">Будь-який</option><option value="64">від 64 кбіт/с</option><option value="128">від 128 кбіт/с</option><option value="192">від 192 кбіт/с</option></select></label>
+    <label class="chk" title="Лише потоки з https: їх браузер дозволяє на цій сторінці; http-потоки на https-сторінці блокуються"><input type="checkbox" id="fHttps" title="Лише https-потоки"> Лише https-потоки</label>
+    <label class="chk" title="Показати на карті тільки станції з «Обраного»"><input type="checkbox" id="fFav" title="Лише обране"> Лише обране</label>
+    <label class="chk" title="Ховати станції, що вже не заграли в цьому браузері за останні три доби"><input type="checkbox" id="fBad" title="Ховати мертві потоки, які вже пробував"> Ховати потоки, що не заграли</label>
+    <button id="btnReset" title="Прибрати пошук і всі фільтри">Скинути фільтри</button>
+    <div class="hint">Станції без підтримуваного формату (HLS у браузерах без підтримки) не показуються.</div>
+  </section>
+  <section data-panel="fav">
+    <h2>Обране</h2>
+    <div class="hint" id="favInfo"></div>
+    <div class="rm-list" id="favList"></div>
+    <button id="btnFavCopy" title="Скопіювати обране як JSON у буфер обміну">Копіювати JSON</button>
+    <button id="btnFavSave" title="Завантажити обране файлом radio-favorites.json">Завантажити .json</button>
+    <button id="btnFavImport" title="Додати станції з файлу обраного (наявні не дублюються)">Імпорт з файлу…</button>
+    <input type="file" id="favFile" accept=".json,application/json" hidden title="Файл обраного">
+    <button id="btnFavClear" title="Видалити всі станції з обраного (без повернення)">Очистити обране</button>
+  </section>
+  <section data-panel="map">
+    <h2>Карта</h2>
+    <label title="Звідки беремо карту">Джерело <select id="provSel" title="Джерело карти"></select></label>
+    <label title="Типи карти, які є в обраного джерела">Тип <select id="kindSel" title="Тип карти: супутник, схема, топо, рельєф"></select></label>
+    <div class="hint" id="srcInfo"></div>
+    <div class="hint">Це ті самі джерела, що й у «Карті світу».</div>
+  </section>
+  <section data-panel="data">
+    <h2>База станцій</h2>
+    <div class="hint" id="dataInfo"></div>
+    <button id="btnReload" title="Завантажити свіжий список станцій з Radio Browser замість кешу (кілька мегабайт)">Оновити базу станцій</button>
+    <h2>Проксі для потоків</h2>
+    <label title="Адреса проксі з {url}: туди підставиться закодована адреса потоку. Порожньо — без проксі">Шаблон адреси <input type="text" id="proxy" placeholder="https://мій-проксі.example/?u={url}" title="Має починатися з https:// і містити {url}. Використовується для http-потоків і для читання назви треку"></label>
+    <div class="hint" id="proxyInfo"></div>
+    <div class="hint">Проксі поки не підключено: це місце для нього. Коли з'явиться свій проксі, вкажи його адресу тут: він дозволить грати http-потоки на https-сторінці й читати назви треків.</div>
+  </section>
+</aside>
+
+<div class="rm-player" id="player" hidden>
+  <div class="pi">
+    <div class="pn" id="pName"></div>
+    <div class="pm" id="pMeta"></div>
+    <div class="pt" id="pTrack" hidden></div>
+    <div class="pe" id="pErr" hidden></div>
+  </div>
+  <button id="pPlay" title="Зупинити станцію">■ Стоп</button>
+  <label class="vol" title="Гучність"><input type="range" id="pVol" min="0" max="1" step="0.01" title="Гучність"></label>
+  <button id="pFav" title="Додати в обране">☆</button>
+  <a id="pSite" href="#" target="_blank" rel="noopener noreferrer" title="Відкрити сайт станції в новій вкладці" hidden>сайт ↗</a>
+</div>
+
+<script src="./zb-ui.js"></script>
+<script src="./vendor/leaflet.js"></script>
+<script src="./export-core.js"></script>
+<script src="./radio-core.js"></script>
+<script src="./radio-api.js"></script>
+<script src="./radio-player.js"></script>
+<script src="./radio-map.js"></script>
+<script src="./radio-store.js"></script>
+<script src="./radio-panels.js"></script>
+<script src="./radio-app.js"></script>
+</body>
+</html>

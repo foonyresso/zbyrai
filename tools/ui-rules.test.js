@@ -6,7 +6,7 @@ const TOOLS = ['medieval-world'];
 // інструменти зі старою довідкою details.about: перевіряємо лише кнопку «Інфо» (tool-chrome.js)
 const ABOUT_TOOLS = [];
 // інструменти на UI-кіті (shared/ui, docs/ui-kit.md): довідка «i» у dialog#help, шапка .top, кіт підключено
-const KIT_TOOLS = ['atlas2', 'tessera', 'pattern-maker', 'photo-collage', 'voxel-lab', 'planet-forge', 'dungeon-sim', 'image-converter', 'video-editor', 'audio-editor', 'skill-tree', 'skill-forge', 'sprite-cleaner', 'balance-curves', 'loot-forge', 'production-planner', 'idea-mixer', 'character-roller', 'colonist-foundry', 'album-builder', 'zakladyny', 'settlement-sim', 'prompt-dice', 'sd-remote', 'map-measure'];
+const KIT_TOOLS = ['atlas2', 'tessera', 'pattern-maker', 'photo-collage', 'voxel-lab', 'planet-forge', 'dungeon-sim', 'image-converter', 'video-editor', 'audio-editor', 'skill-tree', 'skill-forge', 'sprite-cleaner', 'balance-curves', 'loot-forge', 'production-planner', 'idea-mixer', 'character-roller', 'colonist-foundry', 'album-builder', 'zakladyny', 'settlement-sim', 'prompt-dice', 'sd-remote', 'world-map', 'radio-map'];
 let failed = 0;
 const test = (name, fn) => { try { fn(); console.log('  ok  ', name); } catch (e) { failed++; console.log('  FAIL', name, '\n      ', e.message); } };
 for (const t of TOOLS) {
@@ -50,6 +50,13 @@ for (const t of TOOLS.concat(ABOUT_TOOLS)) {
     const html = fs.readFileSync(path.join(root, t, 'index.html'), 'utf8');
     assert.ok(html.includes('<script src="./tool-chrome.js">'), 'не підключено tool-chrome.js');
     assert.ok(fs.existsSync(path.join(root, t, 'tool-chrome.js')), 'немає копії tool-chrome.js (node tools/sync-theme.mjs)');
+  });
+}
+for (const t of ['world-map', 'radio-map']) {
+  test(`${t}: копії shared/map актуальні (export-core.js, Leaflet)`, () => {
+    const same = (a, b) => assert.ok(fs.readFileSync(path.join(root, a)).equals(fs.readFileSync(path.join(root, b))), 'копія застаріла: node tools/sync-theme.mjs (' + b + ')');
+    same('shared/map/export-core.js', t + '/export-core.js');
+    for (const f of ['leaflet.js', 'leaflet.css', 'LEAFLET-LICENSE.txt']) same('shared/map/' + f, t + '/vendor/' + f);
   });
 }
 console.log(failed ? `\n${failed} не пройдено` : '\nУсі перевірки пройдено');

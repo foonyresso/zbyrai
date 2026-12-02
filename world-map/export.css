@@ -1,4 +1,4 @@
-/* Що тут: вигляд панелі «Знімок ділянки» у вимірювачі: прогрес, попередження, перегляд центру. */
+/* Що тут: вигляд панелі «Знімок ділянки» у «Карті світу»: прогрес, попередження, перегляд центру. */
 #exInfo { position: static; pointer-events: auto; font-size: 13px; line-height: 1.5; }
 #exInfo .warn { color: #e0a458; margin-top: 4px; }
 #exInfo .big { font-size: 18px; font-weight: 700; color: var(--accent-hi); }

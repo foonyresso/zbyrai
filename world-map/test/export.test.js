@@ -1,4 +1,4 @@
-// Що тут: тести математики експорту ділянки (пікселі, плитки, розбиття на файли, назви). Запуск: node map-measure/test/export.test.js
+// Що тут: тести математики експорту ділянки (пікселі, плитки, розбиття на файли, назви). Запуск: node world-map/test/export.test.js
 const assert = require('node:assert'), X = require('../export-core.js');
 let failed = 0;
 const test = (n, f) => { try { f(); console.log('  ok  ', n); } catch (e) { failed++; console.log('  FAIL', n, '\n      ', e.message); } };

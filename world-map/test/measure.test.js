@@ -1,4 +1,4 @@
-// Що тут: тести логіки вимірювань (відстань, площа, формати, GeoJSON). Запуск: node map-measure/test/measure.test.js
+// Що тут: тести логіки вимірювань (відстань, площа, формати, GeoJSON). Запуск: node world-map/test/measure.test.js
 const assert = require('node:assert'), C = require('../measure-core.js');
 let failed = 0;
 const test = (n, f) => { try { f(); console.log('  ok  ', n); } catch (e) { failed++; console.log('  FAIL', n, '\n      ', e.message); } };

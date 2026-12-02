@@ -1,4 +1,6 @@
-# Вимірювач на карті (`map-measure/`)
+# Карта світу (`world-map/`)
+
+Колишній «Вимірювач на карті» (папка `map-measure/`, перейменовано, бо інструмент давно не лише вимірює). Старий шлях лишився як перенаправлення; ключі localStorage `mm_*` ті самі. `export-core.js` і `vendor/` тут копії з `shared/map/` (їх використовує й `radio-map/`); правити в `shared/map/`, потім `node tools/sync-theme.mjs`.
 
 Що тут: карта планети (Esri, OpenStreetMap; без ключів), на якій міряємо відстань між точками й площу фігури (геодезично, кругла Земля), і «Знімок ділянки»: картинка виділеного прямокутника на найбільшому наближенні.
 
@@ -24,7 +26,7 @@
 
 `measure-core.js` (математика, GeoJSON), `app.js` (карта й інтерфейс), `extras.js` (коло, копія фігури, антипод, закладки), `layers.js` (шари поверх карти), `geo.js` (пошук, «Де я», «Що тут», сховати інтерфейс), `export-core.js` (джерела плиток: SOURCES + PROVIDERS, KINDS, пара «джерело × тип» → шар, піксельна математика, розбиття, плани), `export-run.js` (завантаження плиток, складання, кодування, ZIP), `export.js` (інтерфейс знімка), `export.css`, `zip-core.js` (копія з `image-converter/`), `vendor/` (Leaflet 1.9.4, BSD-2).
 
-Тести: `node map-measure/test/measure.test.js`, `node map-measure/test/export.test.js`. Ключі localStorage: `mm_state` (S.ov, S.ovV = 2 шари), `mm_panel`, `mm_export` (налаштування й рамка знімка), `mm_bookmarks`.
+Тести: `node world-map/test/measure.test.js`, `node world-map/test/export.test.js`. Ключі localStorage: `mm_state` (S.ov, S.ovV = 2 шари), `mm_panel`, `mm_export` (налаштування й рамка знімка), `mm_bookmarks`.
 
 ## Джерела карт: що додано й відхилено (перевірка умов)
 
