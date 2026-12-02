@@ -33,12 +33,18 @@
     const act = (txt, hint, fn) => { const e = mk('button', '', txt); e.type = 'button'; e.title = hint; e.onclick = fn; acts.appendChild(e); return e; };
     const copy = async (t, ok) => { try { await navigator.clipboard.writeText(t); toast(ok); } catch (er) { toast('Браузер не дозволив копіювання'); } };
     if (opt.back) act('↩ До першої точки', 'Повернутись до точки, від якої ми прилетіли на протилежний бік Землі', () => { map.setView(opt.back, Math.max(map.getZoom(), 8)); });
-    else act('🌍 Протилежна точка Землі', 'Антипод: точка на іншому боці планети. Перелетимо туди й поставимо другу точку; з неї можна повернутись', () => antipodeOf(pt));
+    else act('🌍 Протилежна точка', 'Антипод: точка на іншому боці світу. Перелетимо туди й поставимо другу точку; з неї можна повернутись', () => antipodeOf(pt));
+    const body = S.body, BD = MM.BODIES, earth = body === 'earth';
+    const other = act('🪐 Це місце на іншому світі', 'Показати ті самі широту й довготу на Місяці, Марсі, Землі чи іншому небесному тілі; з них можна повернутись', () => { sub.hidden = !sub.hidden; });
+    const sub = mk('div', 'acts sub'); sub.hidden = true;
+    Object.keys(BD).filter(k => k !== body).forEach(k => { const e = mk('button', '', BD[k].name); e.type = 'button'; e.title = `Перейти на: ${BD[k].name}. Точка з тими самими координатами ${C.fmtCoord(pt)}`; e.onclick = () => MM.showOn(k, pt, { body, pt }); sub.appendChild(e); });
+    if (opt.from) act('↩ Назад: ' + BD[opt.from.body].name, 'Повернутись у світ і точку, звідки ти прилетів', () => MM.showOn(opt.from.body, opt.from.pt));
     act('📏 Виміряти звідси', 'Увімкнути «Лінію» й почати нову лінію з цієї точки', () => { map.closePopup(); MM.startLine(pt); });
     act('⧉ Координати', 'Скопіювати широту й довготу', () => copy(C.fmtCoord(pt), 'Координати скопійовано'));
-    act('🔗 Посилання', 'Скопіювати посилання на це місце в OpenStreetMap', () => copy(C.mapLink(pt, map.getZoom()), 'Посилання скопійовано'));
+    if (earth) act('🔗 Посилання', 'Скопіювати посилання на це місце в OpenStreetMap', () => copy(C.mapLink(pt, map.getZoom()), 'Посилання скопійовано'));
     act('★ В закладки', 'Додати це місце в закладки (меню «Корисне»)', () => { MM.addBookmark(b.textContent === 'Шукаю назву…' ? C.fmtCoord(pt) : b.textContent, pt.lat, pt.lng, Math.max(map.getZoom(), 8)); toast('Додано в закладки'); });
-    box.append(b, x, c, info, acts); p.setContent(box).openOn(map);
+    box.append(b, x, c, info, acts, sub); p.setContent(box).openOn(map);
+    if (!earth) { info.appendChild(mk('div', 'c', 'Адрес, висоти за рельєфом, часу й сонця на цьому світі немає; для відстаней і площ береться радіус ' + Math.round(BD[body].R / 1000) + ' км')); return { setTitle: t => { b.textContent = t; }, setExtra: t => { x.textContent = t; } }; }
     meta(pt).then(d => {
       const off = d.utc_offset_seconds || 0, sun = (arr) => (arr && arr[0] ? String(arr[0]).slice(11, 16) : '—');
       [['Висота', d.elevation != null ? Math.round(d.elevation) + ' м над рівнем моря' : '—', 'Висота місця за моделлю рельєфу (≈90 м на піксель, наближено)'],
@@ -57,13 +63,21 @@
   async function probe(latlng, opt) {
     opt = opt || {};
     if (!opt.keep) { probeLayer.clearLayers(); L.marker(latlng, { icon: pin('●') }).addTo(probeLayer); }
-    const ui = popup(latlng, opt.back ? 'Протилежна точка Землі' : 'Шукаю назву…', opt.back ? 'Тут шукаю назву…' : '', opt);
+    const earth = S.body === 'earth', nm = MM.BODIES[S.body].name;
+    const ui = popup(latlng, opt.back ? 'Протилежна точка: ' + nm : earth ? 'Шукаю назву…' : nm, opt.back && earth ? 'Тут шукаю назву…' : '', opt);
+    if (!earth) return;
     try {
       const d = await reverse(latlng, 14), a = d.address || {};
       const name = d.name || a.city || a.town || a.village || a.state || d.display_name || 'Безіменне місце', where = [a.state, a.country].filter(Boolean).join(', ') || d.display_name || '';
       if (opt.back) ui.setExtra(name + (where ? ', ' + where : '')); else { ui.setTitle(name); ui.setExtra(where); }
     } catch (e) { const t = e.message === '404' || !navigator.onLine ? 'Назву не знайдено (відкрите море чи безлюдне місце)' : 'Назву не знайдено (немає зв\'язку із сервісом)'; if (opt.back) ui.setExtra(t); else ui.setTitle(t); }
   }
+  // показати місце на іншому світі: перейти, поставити точку й відкрити картку
+  window.MM.showOn = (bodyKey, pt, from) => {
+    probeLayer.clearLayers(); MM.setBody(bodyKey, [pt.lat, pt.lng, bodyKey === 'earth' ? 5 : 3]);
+    const ll = L.latLng(pt.lat, pt.lng); L.marker(ll, { icon: pin('●') }).addTo(probeLayer); probe(ll, { keep: true, from });
+  };
+  (MM.bodyHooks = MM.bodyHooks || []).push((b, before) => { if (before) { probeLayer.clearLayers(); map.closePopup(); } });
   window.MM.onClick = e => { if (S.mode !== 'probe') return false; probe(e.latlng); return true; };
 
   // «Де я»: повторне натискання прибирає точку й коло точності

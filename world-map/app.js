@@ -6,20 +6,30 @@
   const S = { shapes: [], cur: -1, mode: 'none', layer: 'sat', uLen: 'auto', uArea: 'auto', segLabels: true, view: [48.5, 31.2, 5] };
   try { Object.assign(S, JSON.parse(localStorage.getItem(LS) || '{}')); } catch (e) { /* не критично */ }
   if (S.modeV !== 2) { S.mode = 'none'; S.modeV = 2; } // типово «нічого не вибрано»: клік по карті не ставить точок
+  const BODIES = ExportCore.BODIES, isEq = b => BODIES[b].crs === 'eq', crsOf = b => isEq(b) ? L.CRS.EPSG4326 : L.CRS.EPSG3857;
+  if (!BODIES[S.body]) S.body = 'earth';
+  ['stash', 'views', 'lays'].forEach(k => { if (!S[k] || typeof S[k] !== 'object') S[k] = {}; }); // фігури, вигляд і тип карти для інших світів
+  C.setRadius(BODIES[S.body].R);
   if (!Array.isArray(S.shapes)) S.shapes = [];
   if (S.cur >= S.shapes.length) S.cur = S.shapes.length - 1;
   const save = () => { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { /* не критично */ } };
   const toast = t => { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 2600); };
 
-  const map = L.map('map', { worldCopyJump: true, zoomControl: false, minZoom: 2, maxZoom: 19, attributionControl: true, doubleClickZoom: false })
+  const map = L.map('map', { worldCopyJump: true, zoomControl: false, crs: crsOf(S.body), minZoom: isEq(S.body) ? 1 : 2, maxZoom: 19, attributionControl: true, doubleClickZoom: false })
     .setView([S.view[0], S.view[1]], S.view[2]);
   // основні карти беремо з ExportCore.SOURCES (ті самі адреси використовує знімок ділянки)
   const SRC = ExportCore.SOURCES, tiles = {};
-  Object.keys(SRC).filter(k => !SRC[k].overlay && !SRC[k].exportOnly).forEach(k => { tiles[k] = L.tileLayer(SRC[k].url, { maxZoom: 19, maxNativeZoom: SRC[k].native, subdomains: SRC[k].subdomains || 'abc', attribution: SRC[k].credit }); });
+  const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+  Object.keys(SRC).filter(k => !SRC[k].overlay && !SRC[k].exportOnly).forEach(k => { tiles[k] = L.tileLayer(SRC[k].url, { errorTileUrl: SRC[k].crs === 'eq' ? BLANK : '', maxZoom: 19, maxNativeZoom: SRC[k].native, subdomains: SRC[k].subdomains || 'abc', attribution: SRC[k].credit }); });
   // меню «Карта»: зверху джерело (сайт), знизу типи карти, які є в обраного джерела
   function buildMapMenu() {
-    const cur = SRC[S.layer], pv = $('provSeg'), ly = $('layerSeg'); pv.textContent = ''; ly.textContent = '';
-    ExportCore.providersList().forEach(p => {
+    const cur = SRC[S.layer], pv = $('provSeg'), ly = $('layerSeg'), bs = $('bodySeg'); pv.textContent = ''; ly.textContent = ''; bs.textContent = '';
+    Object.keys(BODIES).forEach(bk => {
+      const b = document.createElement('button'), B = BODIES[bk]; b.textContent = B.name; b.classList.toggle('on', bk === S.body); b.dataset.body = bk;
+      b.title = `Перейти на небесне тіло: ${B.name}. Відстані й площі рахуються для його радіуса (${Math.round(B.R / 1000)} км)`; b.onclick = () => setBody(bk); bs.appendChild(b);
+    });
+    $('bodyHint').textContent = S.body === 'earth' ? 'Земля: усі джерела, кордони й назви, пошук, «Де я». На інших світах знімки NASA без ключа; адрес, кордонів, пошуку, висоти й часу там немає.' : `${BODIES[S.body].name}: знімки й висоти NASA Solar System Treks. Відстані й площі рахуються для радіуса ${Math.round(BODIES[S.body].R / 1000)} км. Адрес, пошуку, кордонів, часу й сонця тут немає.`;
+    ExportCore.providersList(S.body).forEach(p => {
       const b = document.createElement('button'); b.textContent = ExportCore.PROVIDERS[p].name; b.title = ExportCore.PROVIDERS[p].desc; b.classList.toggle('on', p === cur.provider);
       b.onclick = () => setLayer(ExportCore.layerFor(p, ExportCore.nearestKind(p, cur.kind))); pv.appendChild(b);
     });
@@ -33,9 +43,27 @@
   const SRC_BASE = {}; Object.keys(tiles).forEach(k => { SRC_BASE[k] = SRC[k]; });
   map.on('zoomend', () => { if (map.getZoom() > map.getMaxZoom()) map.setZoom(map.getMaxZoom()); }); // якщо зум дійшов після зміни джерела
   const grp = L.layerGroup().addTo(map);
+  const hooks = (b, before) => (window.MM.bodyHooks || []).forEach(f => f(b, before));
+  const bodyKeys = b => Object.keys(tiles).filter(k => ExportCore.bodyOf(k) === b);
+  // зміна світу: фігури, вигляд і тип карти кожного світу запам'ятовуються окремо; проєкція Leaflet міняється на льоту (Земля Меркатор, інші тіла рівнопрозірна)
+  function setBody(b, view) {
+    if (!BODIES[b]) return;
+    if (b !== S.body) {
+      const old = S.body, c = map.getCenter(); S.views[old] = [c.lat, c.lng, map.getZoom()]; S.lays[old] = S.layer; S.stash[old] = { shapes: S.shapes, cur: S.cur };
+      Object.values(tiles).forEach(t => map.hasLayer(t) && map.removeLayer(t));
+      hooks(b, true);
+      const st = S.stash[b] || { shapes: [], cur: -1 }; delete S.stash[b]; S.shapes = st.shapes; S.cur = st.cur; S.body = b; C.setRadius(BODIES[b].R);
+      document.body.dataset.body = b;
+      const key = S.lays[b] && tiles[S.lays[b]] && ExportCore.bodyOf(S.lays[b]) === b ? S.lays[b] : bodyKeys(b)[0], nat = SRC[key].native || 19, v = view || S.views[b] || BODIES[b].view;
+      map.options.crs = crsOf(b); map.options.minZoom = isEq(b) ? 1 : 2; map.options.maxZoom = nat;
+      map.setView([v[0], v[1]], Math.max(map.options.minZoom, Math.min(nat, v[2])), { reset: true });
+      S.layer = key; setLayer(key); render(); hooks(b, false);
+    } else if (view) map.setView([view[0], view[1]], Math.min(map.getMaxZoom(), view[2]));
+    setLayer(S.layer); render(); save();
+  }
   function setLayer(n) {
     Object.values(tiles).forEach(t => map.hasLayer(t) && map.removeLayer(t));
-    S.layer = tiles[n] ? n : 'sat'; tiles[S.layer].addTo(map).bringToBack();
+    S.layer = tiles[n] && ExportCore.bodyOf(n) === S.body ? n : bodyKeys(S.body)[0]; tiles[S.layer].addTo(map).bringToBack();
     map.setMaxZoom(SRC[S.layer].native || 19); // далі, ніж віддає джерело, не наблизити (інакше порожні плитки); якщо зум більший, він знижується сам
     buildMapMenu();
     save();
@@ -147,6 +175,6 @@
   $('segLabels').onchange = e => { S.segLabels = e.target.checked; render(); };
 
   function startLine(pt) { setMode('line'); S.shapes.push({ type: 'line', pts: [{ lat: +pt.lat.toFixed(7), lng: +pt.lng.toFixed(7) }] }); S.cur = S.shapes.length - 1; render(); toast('Лінія почата з цієї точки: клікай далі'); }
-  Object.assign(window.MM, { map, S, render, save, toast, setMode, setLayer, startLine, baseLayers: SRC_BASE });
-  setLayer(S.layer); setMode(S.mode);
+  Object.assign(window.MM, { map, S, render, save, toast, setMode, setLayer, setBody, BODIES, startLine, baseLayers: SRC_BASE });
+  document.body.dataset.body = S.body; setLayer(S.layer); setMode(S.mode);
 })();

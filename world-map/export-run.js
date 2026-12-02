@@ -18,7 +18,7 @@
   async function getTile(src, z, tx, ty, signal, st) {
     var n = Math.pow(2, z);
     if (ty < 0 || ty >= n) return null;
-    var x = X.wrapX(tx, z), key = src + '/' + z + '/' + x + '/' + ty;
+    var x = X.wrapX(tx, z, X.SOURCES[src].crs), key = src + '/' + z + '/' + x + '/' + ty;
     if (cache.has(key)) { var v = cache.get(key); cache.delete(key); cache.set(key, v); return v; }
     var url = X.tileUrl(src, z, x, ty);
     for (var a = 0; a < 4; a++) {

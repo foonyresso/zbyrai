@@ -6,7 +6,7 @@
   const P = { bounds: null, src: S.layer || 'sat', over: true, zoom: 'max', fmt: 'png', size: mobile ? 'safe' : 'mid', multi: 'zip', credit: false };
   try { Object.assign(P, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* не критично */ }
   if (P.v !== 4) { P.v = 4; P.zoom = 'max'; if (P.src === 'osm' || P.src === 'cvoy') P.src = 'street'; }
-  if (!X.SOURCES[P.src] || X.SOURCES[P.src].overlay) P.src = 'sat'; // стару типову 19 замінюємо на «максимальний за лімітом»
+  if (!X.SOURCES[P.src] || X.SOURCES[P.src].overlay || X.bodyOf(P.src) !== S.body) P.src = S.layer && X.bodyOf(S.layer) === S.body ? S.layer : 'sat'; // стару типову 19 замінюємо на «максимальний за лімітом»
   const b0 = P.bounds;
   if (!b0 || ![b0.south, b0.west, b0.north, b0.east].every(Number.isFinite)) P.bounds = null; else P.bounds = X.normBounds(b0);
   const note = t => { $('exNote').textContent = t; toast(t); };
@@ -83,7 +83,8 @@
   // ---- параметри ----
   // джерело й тип: пара визначає шар P.src; список типів залежить від джерела
   const ep = $('exProv'), ek = $('exKind');
-  X.providersList().forEach(p => { const o = document.createElement('option'); o.value = p; o.textContent = X.PROVIDERS[p].name; o.title = X.PROVIDERS[p].desc; ep.appendChild(o); });
+  const fillProv = () => { ep.textContent = ''; X.providersList(S.body).forEach(p => { const o = document.createElement('option'); o.value = p; o.textContent = X.PROVIDERS[p].name; o.title = X.PROVIDERS[p].desc; ep.appendChild(o); }); };
+  fillProv();
   function fillKinds() {
     const cur = X.SOURCES[P.src]; ep.value = cur.provider; ek.textContent = '';
     X.kindsOf(cur.provider).forEach(kd => { const k = X.layerFor(cur.provider, kd), o = document.createElement('option'); o.value = k; o.textContent = X.KINDS[kd]; o.title = X.SOURCES[k].desc; ek.appendChild(o); });
@@ -95,6 +96,8 @@
   zs.innerHTML = '<option value="max">Максимальний: найбільший, який дозволяє ліміт плиток</option><option value="auto">Авто: найбільший, що вміщується в один файл</option>' + [19, 18, 17, 16, 15, 14, 13, 12].map(z => `<option value="${z}">${z}${z === 19 ? ' (максимальне наближення)' : ''}</option>`).join('');
   const bind = (id, key) => { const el = $(id); el.value = P[key]; el.onchange = () => { P[key] = el.type === 'checkbox' ? el.checked : el.value; save(); update(); }; if (el.type === 'checkbox') el.checked = !!P[key]; };
   if (!X.SOURCES[P.src] || X.SOURCES[P.src].overlay) P.src = 'sat';
+  // зміна світу: джерела знімка беруться з нового світу, ділянку скидаємо
+  (MM.bodyHooks = MM.bodyHooks || []).push((b, before) => { if (before) return; P.src = X.bodyOf(S.layer) === b ? S.layer : P.src; P.bounds = null; save(); showRect(); fillProv(); fillKinds(); update(); });
   fillKinds(); bind('exZoom', 'zoom'); bind('exFmt', 'fmt'); bind('exSize', 'size'); bind('exMulti', 'multi'); bind('exCredit', 'credit'); bind('exOver', 'over');
   if ($('exOver')) $('exOver').checked = !!P.over;
 
@@ -108,7 +111,7 @@
     const b = P.bounds, pl = planNow(), w = C.dist({ lat: (b.south + b.north) / 2, lng: b.west }, { lat: (b.south + b.north) / 2, lng: b.east }), h = C.dist({ lat: b.south, lng: b.west }, { lat: b.north, lng: b.west });
     const g = pl.grid, warn = [];
     // підбір найбільшого масштабу, за якого ділянка вміщується в ліміт плиток
-    let fit = 0; if (pl.overLimit) for (let z = pl.zoom - 1; z >= 3; z--) if (X.area(P.bounds, z).tiles <= pl.maxTiles) { fit = z; break; }
+    let fit = 0; if (pl.overLimit) for (let z = pl.zoom - 1; z >= (pl.crs === 'eq' ? 0 : 3); z--) if (X.area(P.bounds, z, pl.scale, pl.crs).tiles <= pl.maxTiles) { fit = z; break; }
     $('exFit').hidden = !fit; $('exFit').dataset.z = fit; $('exFit').textContent = 'Підібрати масштаб ' + fit;
     const osm = pl.polite;
     why = '';
@@ -120,7 +123,7 @@
     if (pl.zClamped) warn.push(`Масштаб знижено до ${pl.zClamped}: вище для цієї карти плиток немає.`);
     if (pl.zoom >= 18 && P.src === 'sat') warn.push('У багатьох місцях супутникових знімків немає на найбільшому наближенні (сірі плитки): перевір кнопкою «Перевірити центр».');
     info.innerHTML = `<div>Кути: <b>${fmtLL(b.north, b.west)}</b> — <b>${fmtLL(b.south, b.east)}</b></div>
-      <div>На землі: ${C.fmtLen(w)} × ${C.fmtLen(h)} · ${C.fmtArea(C.polyArea([{ lat: b.north, lng: b.west }, { lat: b.north, lng: b.east }, { lat: b.south, lng: b.east }, { lat: b.south, lng: b.west }]))}</div>
+      <div>На поверхні: ${C.fmtLen(w)} × ${C.fmtLen(h)} · ${C.fmtArea(C.polyArea([{ lat: b.north, lng: b.west }, { lat: b.north, lng: b.east }, { lat: b.south, lng: b.east }, { lat: b.south, lng: b.west }]))}</div>
       <div class="big">${pl.area.w} × ${pl.area.h} пкс</div>
       <div>${X.fmtPx(pl.pixels)} · масштаб карти <b>${pl.zoom}</b>${P.zoom === 'max' ? ' (найбільший можливий для цього типу карти й ділянки' + (pl.zoom < 19 ? ', ліміт плиток' : '') + ')' : P.zoom === 'auto' ? ' (авто: усе в один файл)' : ''}</div>
       <div class="sub">Ліцензія: ${X.SOURCES[P.src].license || 'див. сайт джерела'}</div>
@@ -140,14 +143,14 @@
   // ---- перевірка центру ----
   $('exPreview').onclick = async () => {
     if (!P.bounds) return;
-    const pl = planNow(), z = pl.zoom, b = P.bounds, cx = X.lngToX((b.west + b.east) / 2, z), cy = X.latToY((b.south + b.north) / 2, z);
+    const pl = planNow(), z = pl.zoom, b = P.bounds, cx = X.lngToX((b.west + b.east) / 2, z, pl.crs), cy = X.latToY((b.south + b.north) / 2, z, pl.crs);
     const cv = $('exCanvas'), ctx = cv.getContext('2d'); cv.hidden = false; cv.width = cv.height = 512; ctx.fillStyle = '#2a2f36'; ctx.fillRect(0, 0, 512, 512);
     const list = X.tilesOf({ px0: Math.round(cx - 256), py0: Math.round(cy - 256) }, { ox: 0, oy: 0, w: 512, h: 512 });
     let bad = 0;
     await Promise.all(list.map(async t => {
       try {
         if (t.ty < 0 || t.ty >= Math.pow(2, z)) return;
-        const bms = await Promise.all(pl.layers.map(async k => { const r = await fetch(X.tileUrl(k, z, X.wrapX(t.tx, z), t.ty), { mode: 'cors' }); return r.ok ? createImageBitmap(await r.blob()) : null; }));
+        const bms = await Promise.all(pl.layers.map(async k => { const r = await fetch(X.tileUrl(k, z, X.wrapX(t.tx, z, X.SOURCES[k].crs), t.ty), { mode: 'cors' }); return r.ok ? createImageBitmap(await r.blob()) : null; }));
         if (!bms[0]) bad++;
         bms.forEach(b => { if (b) { ctx.drawImage(b, t.dx, t.dy, 256, 256); b.close(); } });
       } catch (e) { bad++; }

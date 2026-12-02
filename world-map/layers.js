@@ -22,12 +22,14 @@
   function apply() {
     KEYS.forEach(k => {
       const on = !!S.ov[k], c = box.querySelector(`[data-ov="${k}"]`); if (c) c.checked = on;
-      if (on && !map.hasLayer(layers[k])) layers[k].addTo(map); else if (!on && map.hasLayer(layers[k])) map.removeLayer(layers[k]);
+      if (S.body !== 'earth') { if (map.hasLayer(layers[k])) map.removeLayer(layers[k]); } else if (on && !map.hasLayer(layers[k])) layers[k].addTo(map); else if (!on && map.hasLayer(layers[k])) map.removeLayer(layers[k]);
     });
 
     save(); if (window.MM.onOverlays) window.MM.onOverlays();
   }
-  window.MM.overlayKeys = () => KEYS.filter(k => S.ov[k]);
+  window.MM.overlayKeys = () => S.body !== 'earth' ? [] : KEYS.filter(k => S.ov[k]);
+  // шари поверх карти є лише для Землі: на інших тілах знімаємо, при поверненні на Землю повертаємо
+  (window.MM.bodyHooks = window.MM.bodyHooks || []).push((b, before) => { if (before) KEYS.forEach(k => map.hasLayer(layers[k]) && map.removeLayer(layers[k])); else if (b === 'earth') apply(); if (ZB.panel === 'layers' && b !== 'earth') ZB.showPanel('map'); });
   // панелі, яких більше немає (старий збережений вибір «Файли»), замінюємо на «Вимір»
   document.addEventListener('DOMContentLoaded', () => { if (window.ZB && !document.querySelector(`#drawer section[data-panel="${ZB.panel}"]`) && ZB.panel) ZB.showPanel('measure'); });
   apply();

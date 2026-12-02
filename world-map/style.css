@@ -63,3 +63,6 @@ body.clean .rail, body.clean .drawer, body.clean .bar, body.clean .top, body.cle
 #info td, #info th { padding: 2px 8px 2px 0; } #info .tot td { border-top: 1px solid var(--line); font-weight: 700; color: var(--accent-hi); }
 .pt.handle { border-color: #e0a458; border-radius: 3px; }
 @media (max-width: 900px) { #resBox { top: auto; bottom: 74px; right: 8px; left: 8px; width: auto; max-height: 38vh; } body.zb-panel .drawer { max-height: calc(100vh - 66px - 38vh - 80px); } }
+body:not([data-body="earth"]) .earth-only { display: none !important; }
+.seg.wrap { flex-wrap: wrap; } .seg.wrap button { padding: 6px 10px; }
+.pp .acts.sub { margin-top: 4px; padding-top: 4px; border-top: 1px solid #ddd; }

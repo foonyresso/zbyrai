@@ -1,6 +1,6 @@
 // Що тут: логіка вимірювань на карті без DOM: відстань, периметр, площа на сфері, одиниці, GeoJSON.
 (function (root) {
-  const R = 6371008.8; // середній радіус Землі, м
+  let R = 6371008.8; // середній радіус тіла, м (типово Земля; setRadius міняє для Місяця, Марса тощо)
   const rad = d => d * Math.PI / 180;
 
   // відстань між двома точками {lat,lng}, метри (гаверсинус)
@@ -153,6 +153,7 @@
   function fmtUtc(sec) { const s = sec < 0 ? '−' : '+', a = Math.abs(sec), h = Math.floor(a / 3600), m = Math.round(a % 3600 / 60); return 'UTC' + s + h + (m ? ':' + String(m).padStart(2, '0') : ''); }
   // місцевий час «ГГ:ХХ» за зсувом від UTC (сек) і моментом now (мс)
   function localClock(sec, now) { const d = new Date(now + sec * 1000); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); }
-  const api = { mapLink, fmtUtc, localClock, compass, bbox, longestSegment, capArea, describe, bearing, dest, circlePts, centroid, moveShape, antipode, fmtCoord, dist, pathLength, polyArea, fmtLen, fmtArea, toGeoJSON, fromGeoJSON, LEN, AREA };
+  function setRadius(r) { R = r > 0 ? r : 6371008.8; }
+  const api = { setRadius, radius: () => R, mapLink, fmtUtc, localClock, compass, bbox, longestSegment, capArea, describe, bearing, dest, circlePts, centroid, moveShape, antipode, fmtCoord, dist, pathLength, polyArea, fmtLen, fmtArea, toGeoJSON, fromGeoJSON, LEN, AREA };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MeasureCore = api;
 })(typeof self !== 'undefined' ? self : this);

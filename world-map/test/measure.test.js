@@ -47,4 +47,9 @@ test('посилання, зсув і місцевий час', () => {
   assert.strictEqual(C.localClock(7200, Date.UTC(2026, 11, 2, 10, 5)), '12:05'); assert.strictEqual(C.localClock(-3600, Date.UTC(2026, 11, 2, 0, 30)), '23:30');
 });
 test('антипод: двічі повертає в ту саму точку', () => { const p = { lat: 50.45, lng: 30.52 }, b = C.antipode(C.antipode(p)); near(b.lat, p.lat, 1e-9); near(b.lng, p.lng, 1e-9); near(C.dist(p, C.antipode(p)), Math.PI * 6371008.8, 1); });
+test('радіус тіла: відстань на Місяці менша, площа теж, скидання повертає Землю', () => {
+  const a = { lat: 0, lng: 0 }, b = { lat: 0, lng: 90 }, e = C.dist(a, b); C.setRadius(1737400); const m = C.dist(a, b);
+  assert.ok(Math.abs(m / e - 1737400 / 6371008.8) < 1e-9); assert.ok(Math.abs(m - Math.PI / 2 * 1737400) < 1);
+  C.setRadius(0); assert.ok(Math.abs(C.dist(a, b) - e) < 1e-6);
+});
 console.log(failed ? `\n${failed} не пройдено` : '\nУсі перевірки пройдено'); process.exit(failed ? 1 : 0);

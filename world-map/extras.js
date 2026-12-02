@@ -36,15 +36,16 @@
     bms.forEach((b, i) => {
       const row = document.createElement('div'); row.className = 'srch';
       const go = document.createElement('button'); go.textContent = b.name; go.title = 'Перейти до закладки'; go.style.flex = '1'; go.style.textAlign = 'left';
-      go.onclick = () => map.setView([b.lat, b.lng], b.z);
+      go.onclick = () => { if (b.body && b.body !== S.body) MM.setBody(b.body, [b.lat, b.lng, b.z]); else map.setView([b.lat, b.lng], b.z); };
+      if (b.body && b.body !== 'earth') go.textContent = b.name + ' (' + MM.BODIES[b.body].name + ')';
       const del = document.createElement('button'); del.textContent = '×'; del.title = 'Видалити закладку'; del.onclick = () => { bms.splice(i, 1); saveBm(); listBm(); };
       row.append(go, del); box.appendChild(row);
     });
   }
   $('btnBm').onclick = () => {
     const c = center(), name = $('bmName').value.trim() || C.fmtCoord(c);
-    bms.push({ name, lat: +c.lat.toFixed(5), lng: +c.lng.toFixed(5), z: map.getZoom() }); $('bmName').value = ''; saveBm(); listBm();
+    bms.push({ name, lat: +c.lat.toFixed(5), lng: +c.lng.toFixed(5), z: map.getZoom(), body: S.body }); $('bmName').value = ''; saveBm(); listBm();
   };
   listBm();
-  window.MM.addBookmark = (name, lat, lng, z) => { bms.push({ name, lat: +lat.toFixed(5), lng: +lng.toFixed(5), z }); saveBm(); listBm(); };
+  window.MM.addBookmark = (name, lat, lng, z) => { bms.push({ name, lat: +lat.toFixed(5), lng: +lng.toFixed(5), z, body: S.body }); saveBm(); listBm(); };
 })();
