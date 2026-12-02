@@ -12,11 +12,11 @@
 
   const map = L.map('map', { worldCopyJump: true, zoomControl: false, minZoom: 2, maxZoom: 19, attributionControl: true, doubleClickZoom: false })
     .setView([S.view[0], S.view[1]], S.view[2]);
-  const tiles = {
-    sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Знімки © Esri, Maxar, Earthstar Geographics' }),
-    osm: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' })
-  };
+  // основні карти беремо з ExportCore.SOURCES (ті самі адреси використовує знімок ділянки)
+  const SRC = ExportCore.SOURCES, tiles = {};
+  Object.keys(SRC).filter(k => !SRC[k].overlay).forEach(k => { tiles[k] = L.tileLayer(SRC[k].url, { maxZoom: 19, attribution: SRC[k].credit }); });
   L.control.zoom({ position: 'bottomright', zoomInTitle: 'Наблизити', zoomOutTitle: 'Віддалити' }).addTo(map);
+  const SRC_BASE = {}; Object.keys(tiles).forEach(k => { SRC_BASE[k] = SRC[k]; });
   const grp = L.layerGroup().addTo(map);
   function setLayer(n) {
     Object.values(tiles).forEach(t => map.hasLayer(t) && map.removeLayer(t));
@@ -117,28 +117,6 @@
   $('uArea').onchange = e => { S.uArea = e.target.value; render(); };
   $('segLabels').onchange = e => { S.segLabels = e.target.checked; render(); };
 
-  // файли
-  const json = () => JSON.stringify(C.toGeoJSON(S.shapes), null, 2);
-  $('btnSave').onclick = () => {
-    if (!S.shapes.length) return toast('Немає вимірів для збереження');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json()], { type: 'application/geo+json' })); a.download = 'vymiry.geojson'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  };
-  $('btnCopy').onclick = async () => {
-    if (!S.shapes.length) return toast('Немає вимірів для копіювання');
-    try { await navigator.clipboard.writeText(json()); toast('Скопійовано'); } catch (e) { toast('Браузер не дозволив копіювання'); }
-  };
-  $('btnLoad').onclick = () => $('fileIn').click();
-  $('fileIn').onchange = async e => {
-    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    try {
-      const add = C.fromGeoJSON(await f.text());
-      S.shapes = S.shapes.concat(add); S.cur = -1; render();
-      const all = add.flatMap(s => s.pts); map.fitBounds(L.latLngBounds(all.map(p => [p.lat, p.lng])), { maxZoom: 17 });
-      toast('Додано фігур: ' + add.length);
-    } catch (err) { toast(err.message); }
-  };
-  $('btnPrintMap').onclick = () => window.print();
-
-  Object.assign(window.MM, { map, S, render, save, toast, setMode });
+  Object.assign(window.MM, { map, S, render, save, toast, setMode, setLayer, baseLayers: SRC_BASE });
   setLayer(S.layer); setMode(S.mode);
 })();

@@ -1,0 +1,37 @@
+// Що тут: тести математики експорту ділянки (пікселі, плитки, розбиття на файли, назви). Запуск: node map-measure/test/export.test.js
+const assert = require('node:assert'), X = require('../export-core.js');
+let failed = 0;
+const test = (n, f) => { try { f(); console.log('  ok  ', n); } catch (e) { failed++; console.log('  FAIL', n, '\n      ', e.message); } };
+const world = { south: -85, north: 85, west: -180, east: 180 };
+test('весь світ на масштабі 3 = 2048 пкс і 64 плитки', () => { const a = X.area(world, 3); assert.strictEqual(a.w, 2048); assert.ok(a.h >= 2040 && a.h <= 2048); assert.strictEqual(a.tx0, 0); assert.strictEqual(a.tx1, 7); });
+test('координати туди й назад', () => { const z = 19, x = X.lngToX(30.5, z), y = X.latToY(50.4, z); assert.ok(Math.abs(X.xToLng(x, z) - 30.5) < 1e-9); assert.ok(Math.abs(X.yToLat(y, z) - 50.4) < 1e-9); });
+test('кожен крок масштабу подвоює розмір', () => { const b = { south: 50, north: 50.01, west: 30, east: 30.02 }, a = X.area(b, 17), c = X.area(b, 18); assert.ok(Math.abs(c.w - 2 * a.w) <= 1); assert.ok(Math.abs(c.h - 2 * a.h) <= 1); });
+test('розбиття: сторона й площа в межах, покриття повне без накладання', () => {
+  const g = X.grid(20000, 9000, 8192); assert.strictEqual(g.cols, 3); assert.strictEqual(g.rows, 2);
+  let sum = 0; g.parts.forEach(p => { assert.ok(p.w <= 8192 && p.h <= 8192 && p.w * p.h <= 8192 * 8192); sum += p.w * p.h; });
+  assert.strictEqual(sum, 20000 * 9000);
+});
+test('розбиття: дрібна картинка = 1 частина', () => assert.strictEqual(X.grid(500, 300, 4096).parts.length, 1));
+test('розбиття: вузька смуга не дає порожніх частин', () => { const g = X.grid(100000, 10, 4096); g.parts.forEach(p => assert.ok(p.w > 0 && p.h > 0)); assert.strictEqual(g.parts.reduce((s, p) => s + p.w * p.h, 0), 1e6); });
+test('плитки частини покривають усі її пікселі', () => {
+  const a = X.area({ south: 50.4, north: 50.5, west: 30.4, east: 30.6 }, 16), g = X.grid(a.w, a.h, 1000);
+  g.parts.forEach(p => { const t = X.tilesOf(a, p); const xs = t.map(q => q.tx), ys = t.map(q => q.ty); assert.ok(t.every(q => q.dx > -256 && q.dx < p.w && q.dy > -256 && q.dy < p.h)); assert.ok(Math.max(...xs) >= Math.min(...xs)); });
+  assert.strictEqual(X.tilesOf(a, g.parts[0]).length, ((Math.floor((a.px0 + g.parts[0].w - 1) / 256)) - a.tx0 + 1) * (Math.floor((a.py0 + g.parts[0].h - 1) / 256) - a.ty0 + 1));
+});
+test('перетин антимеридіана: індекси плиток загортаються', () => { assert.strictEqual(X.wrapX(-1, 3), 7); assert.strictEqual(X.wrapX(8, 3), 0); const a = X.area({ south: 0, north: 1, west: 179, east: 181 }, 5); assert.ok(a.tx1 >= 32 || a.tx0 < 0 || a.w > 0); });
+test('нормалізація: ширина ≤ 360°, широта в межах Mercator', () => { const b = X.normBounds({ south: -90, north: 90, west: -400, east: 400 }); assert.ok(b.east - b.west <= 360); assert.ok(b.north <= 85.06 && b.south >= -85.06); });
+test('авто-масштаб вміщує ділянку в один файл', () => { const b = { south: 50, north: 50.2, west: 30, east: 30.3 }, z = X.fitZoom(b, 8, 19, 4096), a = X.area(b, z); assert.ok(a.w <= 4096 && a.h <= 4096); if (z < 19) { const n = X.area(b, z + 1); assert.ok(n.w > 4096 || n.h > 4096); } });
+test('план: WebP не більший за 16383, назви файлів з нулями', () => {
+  const pl = X.plan({ south: 49, north: 51, west: 30, east: 33 }, { src: 'sat', zoom: 19, fmt: 'webp', side: 16384 });
+  assert.ok(pl.grid.pw <= 16383 && pl.grid.ph <= 16383); assert.ok(pl.pieces > 9);
+  assert.ok(/^a_z19_r\d{2}c\d{2}\.webp$/.test(X.fileName('a', pl, pl.grid.parts[0])));
+  assert.strictEqual(X.fileName('a', X.plan({ south: 50, north: 50.001, west: 30, east: 30.001 }, { src: 'osm', zoom: 17, fmt: 'png' }), {}), 'a_z17.png');
+});
+test('запобіжник OSM менший, ніж Esri; адреса плитки', () => {
+  assert.ok(X.SOURCES.osm.maxTiles < X.SOURCES.sat.maxTiles);
+  assert.strictEqual(X.tileUrl('sat', 5, 3, 7), 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/5/7/3');
+  assert.strictEqual(X.tileUrl('osm', 5, 3, 7), 'https://tile.openstreetmap.org/5/3/7.png');
+});
+test('формат розмірів', () => { assert.strictEqual(X.fmtBytes(500 * 1048576), '500 МБ'); assert.strictEqual(X.fmtBytes(1.5 * 1073741824), '1,5 ГБ'); assert.ok(X.fmtPx(64e6).includes('Мпкс')); });
+console.log(failed ? `\n${failed} не пройдено` : '\nУсі перевірки пройдено');
+process.exit(failed ? 1 : 0);

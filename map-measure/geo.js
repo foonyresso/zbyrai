@@ -3,24 +3,7 @@
   const C = MeasureCore, $ = id => document.getElementById(id), { map, S, save, toast } = window.MM;
   const NOM = 'https://nominatim.openstreetmap.org/';
 
-  // шари назв і кордонів
-  const ov = {
-    names: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}.png', { subdomains: 'abcd', maxZoom: 19, pane: 'overlayPane', attribution: '© CARTO, © OpenStreetMap' }),
-    borders: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Кордони © Esri' })
-  };
-  if (S.ovNames === undefined) S.ovNames = true;
-  function applyOv() {
-    [['names', 'ovNames'], ['borders', 'ovBorders']].forEach(([k, id]) => {
-      $(id).checked = !!S[id]; $(id === 'ovNames' ? 'btnNames' : 'btnBorders').classList.toggle('on', !!S[id]);
-      if (S[id] && !map.hasLayer(ov[k])) ov[k].addTo(map); else if (!S[id] && map.hasLayer(ov[k])) map.removeLayer(ov[k]);
-    });
-    save();
-  }
-  ['ovNames', 'ovBorders'].forEach(id => $(id).onchange = e => { S[id] = e.target.checked; applyOv(); });
-  $('btnNames').onclick = () => { S.ovNames = !S.ovNames; applyOv(); };
-  $('btnBorders').onclick = () => { S.ovBorders = !S.ovBorders; applyOv(); };
-  $('btnLayer').onclick = () => document.querySelector(`#layerSeg button[data-layer="${S.layer === 'sat' ? 'osm' : 'sat'}"]`).click();
-  applyOv();
+  $('btnLayer').onclick = () => { const k = Object.keys(MM.baseLayers); MM.setLayer(k[(k.indexOf(S.layer) + 1) % k.length]); toast('Карта: ' + MM.baseLayers[S.layer].name); };
 
   // сховати інтерфейс
   function setClean(on) { document.body.classList.toggle('clean', on); $('btnUi').classList.toggle('on', on); try { localStorage.setItem('mm_clean', on ? '1' : ''); } catch (e) { /* не критично */ } setTimeout(() => map.invalidateSize(), 50); }
@@ -52,9 +35,11 @@
   }
   window.MM.onClick = e => { if (S.mode !== 'probe') return false; probe(e.latlng); return true; };
 
-  // «Де я»
+  // «Де я»: повторне натискання прибирає точку й коло точності
   let me = null;
+  const clearMe = () => { if (me) { map.removeLayer(me); me = null; } map.closePopup(); $('btnLoc').classList.remove('on'); };
   $('btnLoc').onclick = () => {
+    if (me) { clearMe(); return toast('Точку «Де я» прибрано'); }
     if (!navigator.geolocation) return toast('Браузер не підтримує геолокацію');
     toast('Визначаю місце… дозволь доступ у браузері');
     navigator.geolocation.getCurrentPosition(pos => {
@@ -62,6 +47,7 @@
       if (me) map.removeLayer(me);
       me = L.layerGroup([L.circle(ll, { radius: pos.coords.accuracy, color: '#3b82f6', weight: 1, fillOpacity: .12, interactive: false }),
         L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [16, 16], iconAnchor: [8, 8] }) }).on('click', () => whereAmI(ll, pos.coords.accuracy))]).addTo(map);
+      $('btnLoc').classList.add('on');
       map.setView(ll, Math.max(map.getZoom(), 15)); whereAmI(ll, pos.coords.accuracy);
     }, err => toast(err.code === 1 ? 'Доступ до місця заборонено в браузері' : 'Не вдалося визначити місце'), { enableHighAccuracy: true, timeout: 15000 });
   };

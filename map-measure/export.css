@@ -1,0 +1,14 @@
+/* Що тут: вигляд панелі «Знімок ділянки» у вимірювачі: прогрес, попередження, перегляд центру. */
+#exInfo { position: static; pointer-events: auto; font-size: 13px; line-height: 1.5; }
+#exInfo .warn { color: #e0a458; margin-top: 4px; }
+#exInfo .big { font-size: 18px; font-weight: 700; color: var(--accent-hi); }
+#exInfo .sub { color: var(--muted); }
+#exCanvas { width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); }
+#exProg { width: 100%; accent-color: var(--accent); }
+#exGo.primary { border-color: var(--accent); color: var(--accent-hi); }
+#exInfo:empty { display: block; }
+#layerSeg button { text-align: left; }
+#layerSeg button.on { background: var(--accent-glow); border-color: var(--accent); color: var(--accent-hi); }
+.fab button.on { background: var(--accent-glow); border-color: var(--accent); color: var(--accent-hi); }
+/* картки точок і результату не ховаємо під відкритим меню */
+@media (min-width: 761px) { body.zb-panel .route, body.zb-panel #info { left: 430px; } }

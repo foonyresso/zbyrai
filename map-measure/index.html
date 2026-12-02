@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="./zb-ui.css">
 <link rel="stylesheet" href="./vendor/leaflet.css">
 <link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./export.css">
 </head>
 <body class="has-grain">
 
@@ -34,8 +35,9 @@
     <li><b>Знайди місце:</b> іконка «Карта», пошук за назвою; або крути колесо й тягни карту.</li>
     <li><b>Лінія:</b> режим «Лінія», клікай точки на карті. Бачиш довжину кожного відрізка й суму.</li>
     <li><b>Площа:</b> режим «Фігура», став три й більше точок: видно площу й периметр. Точки можна тягнути.</li>
+    <li><b>Тип карти й шари:</b> меню «Карта» міняє тип (супутник, схема, топо з річками, вулиці), меню «Шари» вмикає кордони, дороги й назви.</li>
     <li><b>Кнопки знизу:</b> скасувати точку, нова фігура, очистити все. Одиниці міняються в меню «Вимір».</li>
-    <li><b>Файли:</b> меню «Файли» зберігає й завантажує виміри (GeoJSON), копіює JSON і друкує.</li>
+    <li><b>Знімок ділянки:</b> меню «Знімок»: виділи прямокутник на карті, обери масштаб і формат, натисни «Створити картинку». Велику ділянку програма збере з плиток і за потреби поділить на кілька файлів.</li>
   </ol>
   <p>Карти: Esri World Imagery і OpenStreetMap. Безкоштовно, без ключів. Точність залежить від того, наскільки влучно ти клікаєш.</p>
 </dialog>
@@ -48,10 +50,10 @@
   </form>
   <div class="fab">
     <button type="button" id="btnUi" title="Сховати або показати меню, пошук і панелі, щоб карта була чистою">◧</button>
-    <button type="button" id="btnNames" title="Показати або сховати назви міст і країн">Аа</button>
-    <button type="button" id="btnBorders" title="Показати або сховати кордони країн і областей">▦</button>
-    <button type="button" id="btnLayer" title="Перемкнути карту: супутник або схема">🛰</button>
-    <button type="button" id="btnLoc" title="Де я: показати моє місце за геолокацією браузера; клік по маркеру покаже адресу й координати">⌖</button>
+    <button type="button" id="btnNames" title="Показати або сховати назви міст і країн (CARTO)">Аа</button>
+    <button type="button" id="btnBorders" title="Показати або сховати кордони країн і областей з назвами">▦</button>
+    <button type="button" id="btnLayer" title="Перемкнути тип карти: супутник, схема, топо, вулиці">🛰</button>
+    <button type="button" id="btnLoc" title="Де я: показати моє місце за геолокацією браузера; клік по маркеру покаже адресу й координати; ще раз натисни, щоб прибрати точку">⌖</button>
   </div>
   <details class="zb-card route" id="route" open hidden><summary title="Список точок: відрізки й накопичена відстань; натисни, щоб згорнути">Точки по порядку</summary><div id="routeBody"></div></details>
   <div class="zb-card" id="info" aria-live="polite"></div>
@@ -60,9 +62,10 @@
 
 <nav class="rail" id="rail" aria-label="Меню">
   <button data-panel="measure" title="Режим вимірювання та одиниці"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18 18 4l2 2L6 20zM8 14l2 2M11 11l2 2M14 8l2 2"/></svg><span>Вимір</span></button>
-  <button data-panel="map" title="Шар карти та пошук місця"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Карта</span></button>
+  <button data-panel="map" title="Тип карти: супутник, схема, топо, вулиці"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Карта</span></button>
+  <button data-panel="layers" title="Шари поверх карти: кордони, дороги, назви морів і міст"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5" transform="translate(0 -1.5)"/></svg><span>Шари</span></button>
   <button data-panel="tools" title="Коло від точки, перенесення фігури, антипод, закладки"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span>Ідеї</span></button>
-  <button data-panel="files" title="Зберегти, завантажити, скопіювати й надрукувати виміри"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 13h6M9 17h4"/></svg><span>Файли</span></button>
+  <button data-panel="export" title="Знімок ділянки: виділи прямокутник і збережи його картинкою на найбільшому наближенні"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="12" r="3"/></svg><span>Знімок</span></button>
 </nav>
 <aside class="drawer" id="drawer" data-store="mm_panel" data-default="measure" hidden>
   <button class="x" id="drawerX" title="Закрити меню">×</button>
@@ -82,19 +85,23 @@
       <select id="uArea" title="Одиниці площі">
         <option value="auto">Авто (м² / га / км²)</option><option value="m2">Квадратні метри</option><option value="ha">Гектари</option><option value="km2">Квадратні кілометри</option><option value="ac">Акри</option>
       </select></label>
+    <label class="row" title="Показувати довжину кожного відрізка біля лінії"><input type="checkbox" id="segLabels" title="Підписи довжини відрізків"> Підписи відрізків</label>
     <p class="hint">Відстань рахується по поверхні Землі (кругла Земля, не пікселі екрана).</p>
   </section>
   <section data-panel="map">
-    <h2>Шар карти</h2>
-    <div class="seg" id="layerSeg" role="group" aria-label="Шар карти">
-      <button data-layer="sat" title="Супутникові знімки Esri World Imagery">Супутник</button>
+    <h2>Тип карти</h2>
+    <div class="col" id="layerSeg" role="group" aria-label="Тип карти">
+      <button data-layer="sat" title="Супутникові знімки Esri World Imagery: найбільше наближення">Супутник</button>
       <button data-layer="osm" title="Схема OpenStreetMap: дороги, назви, будівлі">Схема</button>
+      <button data-layer="topo" title="Топографічна карта Esri: рельєф, річки, озера, ліси, кордони">Топо (рельєф, річки)</button>
+      <button data-layer="street" title="Вулична карта Esri: дороги, квартали, назви">Вулиці</button>
     </div>
-    <h2>Підписи й кордони</h2>
-    <label class="row" title="Назви міст, країн і місць поверх карти (CARTO, без ключів)"><input type="checkbox" id="ovNames" title="Показати назви міст і країн"> Назви міст і країн</label>
-    <label class="row" title="Кордони країн і областей (адмін-меж першого рівня) від Esri, видно від середнього масштабу; підписи англійською"><input type="checkbox" id="ovBorders" title="Показати кордони країн і областей"> Кордони країн і областей</label>
-    <p class="hint">Пошук міста чи країни: поле вгорі карти.</p>
-    <label class="row" title="Показувати довжину кожного відрізка біля лінії"><input type="checkbox" id="segLabels" title="Підписи довжини відрізків"> Підписи відрізків</label>
+    <p class="hint">Пошук міста чи країни: поле вгорі карти. Підписи й кордони: меню «Шари».</p>
+  </section>
+  <section data-panel="layers">
+    <h2>Шари поверх карти</h2>
+    <div class="col" id="ovList"></div>
+    <p class="hint">Кордони країн і областей разом з назвами це одна картинка від Esri: окремо кордони без назв чи лише області цей сервіс не дає.</p>
   </section>
   <section data-panel="tools">
     <h2>Коло від точки</h2>
@@ -113,16 +120,36 @@
     <div id="bmList" class="results"></div>
     <button id="btnCoord" title="Скопіювати координати центру карти (широта, довгота)">Копіювати координати центру</button>
   </section>
-  <section data-panel="files">
-    <h2>Виміри</h2>
+  <section data-panel="export">
+    <h2>Знімок ділянки</h2>
+    <p class="hint">Виділи прямокутник на карті й отримай з нього картинку на найбільшому наближенні. Велику ділянку програма збирає з плиток частинами й, якщо треба, ділить на кілька файлів.</p>
     <div class="col">
-      <button id="btnSave" title="Завантажити всі виміри файлом GeoJSON">Зберегти GeoJSON</button>
-      <button id="btnCopy" title="Скопіювати виміри в буфер обміну як GeoJSON">Копіювати JSON</button>
-      <button id="btnLoad" title="Завантажити виміри з файлу GeoJSON або JSON">Імпорт…</button>
-      <button id="btnPrintMap" title="Надрукувати карту з вимірами">Друк</button>
+      <button id="exDraw" title="Протягни мишею (пальцем) прямокутник по карті; кути потім можна тягнути">▭ Виділити на карті</button>
+      <button id="exView" title="Взяти ділянку, яку зараз видно на екрані">Взяти поточний вигляд</button>
+      <button id="exShape" title="Взяти рамку навколо поточної лінії чи фігури вимірювання">Рамка навколо фігури</button>
+      <button id="exClear" title="Прибрати виділену ділянку" disabled>Прибрати ділянку</button>
     </div>
-    <input type="file" id="fileIn" accept=".json,.geojson,application/json" hidden>
-    <p class="hint" id="fileNote">Дані зберігаються й у цьому браузері, поки не очистиш.</p>
+    <div class="zb-card" id="exInfo" aria-live="polite"></div>
+    <h2>Параметри</h2>
+    <label title="З якої карти брати знімок">Карта
+      <select id="exSrc" title="Тип карти для знімка. Схема (OpenStreetMap) має малий ліміт: сервер забороняє масове завантаження"><option value="sat">Супутник</option><option value="osm">Схема (малі ділянки)</option><option value="topo">Топо (рельєф, річки)</option><option value="street">Вулиці</option></select></label>
+    <label class="row" title="Накласти на знімок шари, які зараз увімкнено в меню «Шари» (кордони, дороги, назви)"><input type="checkbox" id="exOver" title="Додати до знімка увімкнені шари"> З увімкненими шарами: <b id="exOverList">немає</b></label>
+    <label title="Масштаб карти: 19 найбільший. Кожен крок менший удвічі зменшує картинку по сторонах">Масштаб
+      <select id="exZoom" title="Масштаб карти (19 — максимальне наближення)"></select></label>
+    <label title="Формат файлу">Формат
+      <select id="exFmt" title="PNG без втрат (найважчий), JPG і WebP менші, з невидимою втратою якості"><option value="png">PNG (без втрат)</option><option value="jpg">JPG (менший)</option><option value="webp">WebP (менший)</option></select></label>
+    <label title="Найбільший розмір однієї картинки: більша ділянка буде поділена на кілька файлів з номерами рядка й стовпця">Розмір однієї картинки
+      <select id="exSize" title="Ліміти полотна браузера: безпечно працює скрізь, середній потребує ≈ 0,5 ГБ пам'яті, максимум може не вийти"><option value="safe">Безпечно: до 4096×4096 (телефони, Safari)</option><option value="mid">Середньо: до 8192×8192</option><option value="max">Максимум: до 16384×16384 (багато пам'яті)</option></select></label>
+    <label title="Якщо файлів кілька: упакувати в один ZIP (з файлом розкладки) чи завантажити окремо">Якщо файлів кілька
+      <select id="exMulti" title="ZIP зручніший, окремі файли менше завантажують пам'ять наприкінці"><option value="zip">Один ZIP</option><option value="files">Окремі файли</option></select></label>
+    <label class="row" title="Дописати в куті джерело знімків (Esri або OpenStreetMap): потрібно, якщо публікуєш картинку"><input type="checkbox" id="exCredit" title="Підпис джерела в правому нижньому куті"> Підпис джерела в кутку</label>
+    <button id="exPreview" title="Завантажити плитки навколо центру ділянки на вибраному масштабі, щоб побачити, чи є там знімки" disabled>Перевірити центр</button>
+    <canvas id="exCanvas" width="512" height="512" hidden title="Центр ділянки на вибраному масштабі"></canvas>
+    <button id="exGo" class="primary" title="Завантажити плитки, зібрати картинку й зберегти файл" disabled>Створити картинку</button>
+    <button id="exCancel" title="Зупинити створення; уже збережені файли залишаються" hidden>Скасувати</button>
+    <div id="exProgBox" hidden><progress id="exProg" max="100" value="0" title="Хід створення картинки"></progress><div class="hint" id="exProgTxt"></div></div>
+    <p class="hint" id="exNote"></p>
+    <p class="hint">Знімки належать Esri, Maxar та OpenStreetMap: умови використання дивись у джерелах. Не качай ділянки без потреби: сервери безкоштовні.</p>
   </section>
 </aside>
 
@@ -134,9 +161,14 @@
 
 <script src="./zb-ui.js"></script>
 <script src="./vendor/leaflet.js"></script>
+<script src="./export-core.js"></script>
 <script src="./measure-core.js"></script>
 <script src="./app.js"></script>
 <script src="./extras.js"></script>
+<script src="./layers.js"></script>
 <script src="./geo.js"></script>
+<script src="./zip-core.js"></script>
+<script src="./export-run.js"></script>
+<script src="./export.js"></script>
 </body>
 </html>
