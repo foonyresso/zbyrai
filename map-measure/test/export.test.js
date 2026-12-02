@@ -61,13 +61,22 @@ test('типова ділянка (екран 1300×800 на масштабі 17
 });
 test('джерела карт: групи, найбільший масштаб, адреси без ключів', () => {
   const base = Object.keys(X.SOURCES).filter(k => !X.SOURCES[k].overlay);
-  assert.ok(base.length >= 8); base.forEach(k => { const o = X.SOURCES[k]; assert.ok(['sat', 'scheme', 'topo'].includes(o.group) && o.native >= 10 && o.desc && o.credit, k); assert.ok(/^https:\/\//.test(o.url) && !/key|token|apikey/i.test(o.url), k); });
+  assert.ok(base.length >= 8); base.forEach(k => { const o = X.SOURCES[k]; assert.ok(X.KINDS[o.kind] && X.PROVIDERS[o.provider] && o.native >= 10 && o.desc && o.credit, k); assert.ok(/^https:\/\//.test(o.url) && !/key|token|apikey/i.test(o.url), k); });
   const b = { south: 50.45, north: 50.46, west: 30.5, east: 30.52 };
   const r = X.plan(b, { src: 'relief', zoom: 19, fmt: 'png' }); assert.strictEqual(r.zoom, 13); assert.strictEqual(r.zClamped, 13);
   assert.strictEqual(X.plan(b, { src: 'otm', zoom: 'max', fmt: 'png' }).zoom, 17);
   assert.strictEqual(X.plan(b, { src: 'sat', zoom: 19, fmt: 'png', overlays: ['bnd'] }).zClamped, 0);
   assert.ok(X.plan(b, { src: 'cyclo', zoom: 19, fmt: 'png' }).polite); assert.ok(!X.plan(b, { src: 'natgeo', zoom: 16, fmt: 'png' }).polite);
   assert.ok(X.tileUrl('osmfr', 3, 1, 2).startsWith('https://a.tile.openstreetmap.fr/osmfr/3/1/2'));
+});
+test('джерело × тип: пара однозначна, типи залежать від джерела, зміна джерела тримає тип', () => {
+  const base = Object.keys(X.SOURCES).filter(k => !X.SOURCES[k].overlay);
+  const pairs = base.map(k => X.SOURCES[k].provider + '/' + X.SOURCES[k].kind); assert.strictEqual(new Set(pairs).size, pairs.length); // жодних двох шарів з однаковою парою
+  base.forEach(k => assert.strictEqual(X.layerFor(X.SOURCES[k].provider, X.SOURCES[k].kind), k));
+  assert.deepStrictEqual(X.kindsOf('esri'), ['sat', 'scheme', 'topo', 'relief']); assert.deepStrictEqual(X.kindsOf('osm'), ['scheme']); assert.ok(X.kindsOf('cyclo').length === 1);
+  assert.strictEqual(X.nearestKind('esri', 'topo'), 'topo'); assert.strictEqual(X.nearestKind('osm', 'sat'), 'scheme'); assert.strictEqual(X.nearestKind('otm', 'sat'), 'topo'); assert.strictEqual(X.nearestKind('cyclo', 'topo'), 'bike');
+  assert.strictEqual(X.layerFor('osmfr', X.nearestKind('osmfr', 'scheme')), 'osmfr');
+  assert.ok(X.providersList().length >= 6);
 });
 console.log(failed ? `\n${failed} не пройдено` : '\nУсі перевірки пройдено');
 process.exit(failed ? 1 : 0);

@@ -16,19 +16,25 @@
   // основні карти беремо з ExportCore.SOURCES (ті самі адреси використовує знімок ділянки)
   const SRC = ExportCore.SOURCES, tiles = {};
   Object.keys(SRC).filter(k => !SRC[k].overlay && !SRC[k].exportOnly).forEach(k => { tiles[k] = L.tileLayer(SRC[k].url, { maxZoom: 19, maxNativeZoom: SRC[k].native, subdomains: SRC[k].subdomains || 'abc', attribution: SRC[k].credit }); });
-  // меню «Карта»: кнопки за групами
-  const GROUPS = { sat: 'Супутник', scheme: 'Схеми', topo: 'Топо й рельєф' };
-  Object.keys(GROUPS).forEach(g => {
-    const h = document.createElement('h3'); h.textContent = GROUPS[g]; $('layerSeg').appendChild(h);
-    Object.keys(tiles).filter(k => SRC[k].group === g).forEach(k => { const b = document.createElement('button'); b.dataset.layer = k; b.textContent = SRC[k].name; b.title = SRC[k].desc + (SRC[k].polite ? '. Волонтерський сервер: знімок великих ділянок качається обережно' : ''); b.onclick = () => setLayer(k); $('layerSeg').appendChild(b); });
-  });
+  // меню «Карта»: зверху джерело (сайт), знизу типи карти, які є в обраного джерела
+  function buildMapMenu() {
+    const cur = SRC[S.layer], pv = $('provSeg'), ly = $('layerSeg'); pv.textContent = ''; ly.textContent = '';
+    ExportCore.providersList().forEach(p => {
+      const b = document.createElement('button'); b.textContent = ExportCore.PROVIDERS[p].name; b.title = ExportCore.PROVIDERS[p].desc; b.classList.toggle('on', p === cur.provider);
+      b.onclick = () => setLayer(ExportCore.layerFor(p, ExportCore.nearestKind(p, cur.kind))); pv.appendChild(b);
+    });
+    ExportCore.kindsOf(cur.provider).forEach(kd => {
+      const k = ExportCore.layerFor(cur.provider, kd), b = document.createElement('button'); b.dataset.layer = k; b.textContent = ExportCore.KINDS[kd]; b.classList.toggle('on', k === S.layer);
+      b.title = SRC[k].desc + (SRC[k].native < 19 ? `. Найбільший масштаб ${SRC[k].native}` : '') + (SRC[k].polite ? '. Волонтерський сервер: знімок великих ділянок качається обережно' : ''); b.onclick = () => setLayer(k); ly.appendChild(b);
+    });
+  }
   L.control.zoom({ position: 'bottomright', zoomInTitle: 'Наблизити', zoomOutTitle: 'Віддалити' }).addTo(map);
   const SRC_BASE = {}; Object.keys(tiles).forEach(k => { SRC_BASE[k] = SRC[k]; });
   const grp = L.layerGroup().addTo(map);
   function setLayer(n) {
     Object.values(tiles).forEach(t => map.hasLayer(t) && map.removeLayer(t));
     S.layer = tiles[n] ? n : 'sat'; tiles[S.layer].addTo(map).bringToBack();
-    document.querySelectorAll('#layerSeg button').forEach(b => b.classList.toggle('on', b.dataset.layer === S.layer));
+    buildMapMenu();
     save();
   }
 

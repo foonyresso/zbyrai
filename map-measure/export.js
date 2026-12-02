@@ -80,13 +80,21 @@
   $('exClear').onclick = () => { P.bounds = null; save(); showRect(); update(); };
 
   // ---- параметри ----
-  const GN = { sat: 'Супутник', scheme: 'Схеми', topo: 'Топо й рельєф' }, es = $('exSrc'); es.innerHTML = '';
-  Object.keys(GN).forEach(g => { const og = document.createElement('optgroup'); og.label = GN[g]; Object.keys(X.SOURCES).filter(k => X.SOURCES[k].group === g).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = X.SOURCES[k].name + (X.SOURCES[k].polite ? ' (обережно, малі ділянки)' : ''); o.title = X.SOURCES[k].desc; og.appendChild(o); }); es.appendChild(og); });
+  // джерело й тип: пара визначає шар P.src; список типів залежить від джерела
+  const ep = $('exProv'), ek = $('exKind');
+  X.providersList().forEach(p => { const o = document.createElement('option'); o.value = p; o.textContent = X.PROVIDERS[p].name; o.title = X.PROVIDERS[p].desc; ep.appendChild(o); });
+  function fillKinds() {
+    const cur = X.SOURCES[P.src]; ep.value = cur.provider; ek.textContent = '';
+    X.kindsOf(cur.provider).forEach(kd => { const k = X.layerFor(cur.provider, kd), o = document.createElement('option'); o.value = k; o.textContent = X.KINDS[kd]; o.title = X.SOURCES[k].desc; ek.appendChild(o); });
+    ek.value = P.src;
+  }
+  ep.onchange = () => { const cur = X.SOURCES[P.src]; P.src = X.layerFor(ep.value, X.nearestKind(ep.value, cur.kind)); save(); fillKinds(); update(); };
+  ek.onchange = () => { P.src = ek.value; save(); update(); };
   const zs = $('exZoom');
   zs.innerHTML = '<option value="max">Максимальний: найбільший, який дозволяє ліміт плиток</option><option value="auto">Авто: найбільший, що вміщується в один файл</option>' + [19, 18, 17, 16, 15, 14, 13, 12].map(z => `<option value="${z}">${z}${z === 19 ? ' (максимальне наближення)' : ''}</option>`).join('');
   const bind = (id, key) => { const el = $(id); el.value = P[key]; el.onchange = () => { P[key] = el.type === 'checkbox' ? el.checked : el.value; save(); update(); }; if (el.type === 'checkbox') el.checked = !!P[key]; };
   if (!X.SOURCES[P.src] || X.SOURCES[P.src].overlay) P.src = 'sat';
-  bind('exSrc', 'src'); bind('exZoom', 'zoom'); bind('exFmt', 'fmt'); bind('exSize', 'size'); bind('exMulti', 'multi'); bind('exCredit', 'credit'); bind('exOver', 'over');
+  fillKinds(); bind('exZoom', 'zoom'); bind('exFmt', 'fmt'); bind('exSize', 'size'); bind('exMulti', 'multi'); bind('exCredit', 'credit'); bind('exOver', 'over');
   if ($('exOver')) $('exOver').checked = !!P.over;
 
   // ---- оцінка й попередження ----

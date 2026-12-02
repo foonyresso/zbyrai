@@ -95,8 +95,11 @@
     <p class="hint">Відстань рахується по поверхні Землі (кругла Земля, не пікселі екрана).</p>
   </section>
   <section data-panel="map">
+    <h2>Джерело</h2>
+    <div class="col" id="provSeg" role="group" aria-label="Джерело карти"></div>
     <h2>Тип карти</h2>
     <div class="col" id="layerSeg" role="group" aria-label="Тип карти"></div>
+    <p class="hint">Верхній блок: звідки беремо карту. Нижній: які типи є в цього джерела (десь більше, десь менше). Зміна джерела зберігає тип, якщо він є, інакше обирається найближчий.</p>
     <p class="hint">Пошук міста чи країни: поле вгорі карти. Підписи й кордони: меню «Шари».</p>
   </section>
   <section data-panel="layers">
@@ -132,8 +135,10 @@
     </div>
     <div class="zb-card" id="exInfo" aria-live="polite"></div>
     <h2>Параметри</h2>
-    <label title="З якої карти брати знімок">Карта
-      <select id="exSrc" title="Яку карту взяти для знімка. Карти Esri без обмеження плиток; волонтерські (OpenStreetMap, OpenTopoMap, CyclOSM) просять не качати масово"></select></label>
+    <label title="З якого джерела брати знімок: карти Esri без обмеження плиток, волонтерські сервери просять не качати масово">Джерело
+      <select id="exProv" title="Джерело карти для знімка"></select></label>
+    <label title="Тип карти в обраному джерелі (список залежить від джерела)">Тип карти
+      <select id="exKind" title="Тип карти для знімка"></select></label>
     <label class="row" title="Накласти на знімок шари, які зараз увімкнено в меню «Шари» (кордони, дороги, назви)"><input type="checkbox" id="exOver" title="Додати до знімка увімкнені шари"> З увімкненими шарами: <b id="exOverList">немає</b></label>
     <label title="Масштаб карти: 19 найбільший. Кожен крок менший удвічі зменшує картинку по сторонах">Масштаб
       <select id="exZoom" title="Масштаб карти (19 — максимальне наближення)"></select></label>

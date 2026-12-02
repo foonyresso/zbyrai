@@ -20,6 +20,26 @@
     road: { overlay: true, name: 'Дороги', url: ESRI + 'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', credit: 'Дороги © Esri', maxTiles: 12000, bytesPx: 0.3 },
     sea: { overlay: true, name: 'Назви морів', url: ESRI + 'Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}', credit: 'Моря © Esri', maxTiles: 12000, bytesPx: 0.2 }
   };
+  // джерело (сайт) × тип карти: пара визначає шар. Нове джерело: рядок у SOURCES з provider і kind (або запис у MAP), провайдер у PROVIDERS, вид у KINDS
+  var PROVIDERS = {
+    esri: { name: 'Esri', desc: 'Esri ArcGIS Online: супутник, вулиці, топо, рельєф; великі ділянки без обмежень' },
+    natgeo: { name: 'NatGeo (Esri)', desc: 'Карта у стилі National Geographic, хостить Esri' },
+    osm: { name: 'OpenStreetMap', desc: 'Головний сервер OpenStreetMap (волонтерський: великі ділянки качаються обережно)' },
+    osmfr: { name: 'OSM Франція', desc: 'Сервер OpenStreetMap Франція, інший стиль схеми (волонтерський)' },
+    otm: { name: 'OpenTopoMap', desc: 'OpenTopoMap: топокарта з горизонталями (волонтерський сервер)' },
+    cyclo: { name: 'CyclOSM', desc: 'CyclOSM: карта для велосипедистів (волонтерський сервер)' }
+  };
+  var KINDS = { sat: 'Супутник', scheme: 'Схема', topo: 'Топо', relief: 'Рельєф', bike: 'Велокарта' };
+  var MAP = { sat: ['esri', 'sat'], street: ['esri', 'scheme'], topo: ['esri', 'topo'], relief: ['esri', 'relief'], natgeo: ['natgeo', 'topo'], osm: ['osm', 'scheme'], osmfr: ['osmfr', 'scheme'], otm: ['otm', 'topo'], cyclo: ['cyclo', 'bike'] };
+  Object.keys(MAP).forEach(function (k) { SOURCES[k].provider = MAP[k][0]; SOURCES[k].kind = MAP[k][1]; });
+  // порядок «найближчого» типу, якщо в обраного джерела немає потрібного
+  var NEAR = { sat: ['scheme', 'topo', 'relief', 'bike'], scheme: ['topo', 'bike', 'sat', 'relief'], topo: ['relief', 'scheme', 'bike', 'sat'], relief: ['topo', 'scheme', 'bike', 'sat'], bike: ['scheme', 'topo', 'relief', 'sat'] };
+  function baseKeys() { return Object.keys(SOURCES).filter(function (k) { return !SOURCES[k].overlay && !SOURCES[k].exportOnly; }); }
+  function providersList() { var seen = {}; return baseKeys().map(function (k) { return SOURCES[k].provider; }).filter(function (p) { return !seen[p] && (seen[p] = 1); }); }
+  function kindsOf(p) { return Object.keys(KINDS).filter(function (kd) { return layerFor(p, kd); }); }
+  function layerFor(p, kd) { return baseKeys().filter(function (k) { return SOURCES[k].provider === p && SOURCES[k].kind === kd; })[0] || ''; }
+  function nearestKind(p, kd) { var list = [kd].concat(NEAR[kd] || []); for (var i = 0; i < list.length; i++) if (layerFor(p, list[i])) return list[i]; return kindsOf(p)[0]; }
+
   // пресети розміру однієї картинки: сторона й площа (канвас браузера: до ~16к по стороні, ~268 Мпкс у Chrome, менше в Safari/на телефонах)
   var SIZES = { safe: 4096, mid: 8192, max: 16384 };
   var FMT = { png: { mime: 'image/png', ext: 'png', k: 1 }, jpg: { mime: 'image/jpeg', ext: 'jpg', k: 0.13 }, webp: { mime: 'image/webp', ext: 'webp', k: 0.1 } };
@@ -116,6 +136,6 @@
   }
   function fmtPx(n) { return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e8 ? 0 : 1).replace('.', ',') + ' Мпкс' : n + ' пкс'; }
 
-  root.ExportCore = { TS: TS, SOURCES: SOURCES, SIZES: SIZES, FMT: FMT, lngToX: lngToX, latToY: latToY, xToLng: xToLng, yToLat: yToLat, normBounds: normBounds, area: area, grid: grid, tilesOf: tilesOf, wrapX: wrapX, tileUrl: tileUrl, fitZoom: fitZoom, plan: plan, fileName: fileName, fmtBytes: fmtBytes, fmtPx: fmtPx };
+  root.ExportCore = { PROVIDERS: PROVIDERS, KINDS: KINDS, providersList: providersList, kindsOf: kindsOf, layerFor: layerFor, nearestKind: nearestKind, TS: TS, SOURCES: SOURCES, SIZES: SIZES, FMT: FMT, lngToX: lngToX, latToY: latToY, xToLng: xToLng, yToLat: yToLat, normBounds: normBounds, area: area, grid: grid, tilesOf: tilesOf, wrapX: wrapX, tileUrl: tileUrl, fitZoom: fitZoom, plan: plan, fileName: fileName, fmtBytes: fmtBytes, fmtPx: fmtPx };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.ExportCore;
 })(typeof window !== 'undefined' ? window : (typeof self !== 'undefined' ? self : globalThis));
