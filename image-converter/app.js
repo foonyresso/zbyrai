@@ -4,7 +4,8 @@
   var LS = 'ic_';
   var st = JSON.parse(JSON.stringify(C.DEFAULTS));
   st.thumb = 220; st.crops = {}; st.tiles = []; st.sel = null; st.busy = false; st.stop = false;
-  var avail = { webp: true, jpeg: true, png: true, avif: false, tiff: true };
+  var avail = {}, native = { webp: true, avif: true };
+  Object.keys(C.FORMATS).forEach(function (k) { avail[k] = true; });
   var pool = window.ConvertPool.create(Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1)));
   var seq = 0;
 
@@ -38,11 +39,15 @@
   function frameR(t) { return C.frameAspect(st, aspect(t)); }
   function jobFor(t) {
     var F = C.FORMATS[st.fmt], r = frameR(t), c = C.cropRect(t.iw, t.ih, r, t.z, t.fx, t.fy), o = C.outSize(st, r, c.sw, c.sh), op = optsOf(st.fmt);
-    var j = { sx: c.sx, sy: c.sy, sw: c.sw, sh: c.sh, w: o.w, h: o.h, type: F.mime, lossy: F.lossy, quality: st.q[st.fmt] / 100, maxBytes: F.lossy ? st.maxKB * 1024 : 0, bg: st.bg, alpha: curAlpha(), page: t.page || 0 };
+    var lossy = curLossy();
+    var j = { sx: c.sx, sy: c.sy, sw: c.sw, sh: c.sh, w: o.w, h: o.h, type: F.mime, lossy: lossy, quality: (st.q[st.fmt] || 80) / 100, maxBytes: lossy ? st.maxKB * 1024 : 0, bg: st.bg, alpha: curAlpha(), page: t.page || 0 };
     if (F.codec) j.codec = { id: F.codec, opts: op };
+    else if (F.fallback && native[st.fmt] === false) j.codec = { id: F.fallback, opts: {} };
     return j;
   }
-  function curAlpha() { var F = C.FORMATS[st.fmt]; return F.alpha && optsOf(st.fmt).alpha !== false; }
+  function curAlpha() { return C.alphaOf(st.fmt, optsOf(st.fmt)); }
+  function curLossy() { return C.FORMATS[st.fmt].lossy && !optsOf(st.fmt).lossless; }
+  function curExt() { return C.extFor(st.fmt, optsOf(st.fmt)); }
   function keyOf(job) { return JSON.stringify(job); }
 
   // ---- картка фото ----
@@ -145,6 +150,28 @@
     var cr = st.crops[t.name]; if (cr) { t.z = cr.z; t.fx = cr.fx; t.fy = cr.fy; }
     insertSorted(t); buildCard(t);
   }
+  // SVG браузер читає лише на сторінці: перетворюємо на PNG потрібного розміру (довга сторона щонайменше 2048 px, щоб лишалась різкість).
+  async function rasterizeSvg(f) {
+    var doc = new DOMParser().parseFromString(await f.text(), 'image/svg+xml'), el = doc.documentElement;
+    if (!el || el.nodeName.toLowerCase() !== 'svg' || doc.querySelector('parsererror')) throw new Error('SVG пошкоджено або не схожий на SVG');
+    function len(v) { var n = parseFloat(v); return isFinite(n) && !/%/.test(v || '') ? n : 0; }
+    var w = len(el.getAttribute('width')), h = len(el.getAttribute('height')), vb = (el.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+    var hasVb = vb.length === 4 && vb.every(isFinite) && vb[2] > 0 && vb[3] > 0;
+    if ((!w || !h) && hasVb) { w = vb[2]; h = vb[3]; }
+    if (!w || !h) { w = 300; h = 150; }
+    if (!hasVb) el.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    var k = Math.min(8192 / Math.max(w, h), Math.max(1, 2048 / Math.max(w, h))), W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k));
+    el.setAttribute('width', W); el.setAttribute('height', H);
+    var url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(el)], { type: 'image/svg+xml' }));
+    try {
+      var img = new Image(); img.src = url; await img.decode();
+      var c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(img, 0, 0, W, H);
+      var blob = await new Promise(function (r) { c.toBlob(r, 'image/png'); });
+      if (!blob) throw new Error('SVG: не вдалося намалювати');
+      return new File([blob], f.name, { type: 'image/png' });
+    } finally { URL.revokeObjectURL(url); }
+  }
+  function prep(f) { return /\.svg$/i.test(f.name) || f.type === 'image/svg+xml' ? rasterizeSvg(f) : Promise.resolve(f); }
   async function addFiles(files) {
     var list = Array.prototype.filter.call(files, function (f) { return C.isImageName(f.name) || /^image\//.test(f.type); });
     if (!list.length) return toast('Потрібні файли-картинки');
@@ -159,6 +186,7 @@
       while (idx < list.length) {
         var my = idx++, f = list[my];
         try {
+          f = await prep(f);
           var pages = await one(f, my, 0, 1);
           if (pages > 1) {
             // багатосторінковий файл: перша сторінка вже додана (з іменем без номера), перейменовуємо й додаємо решту
@@ -219,6 +247,10 @@
         if (d.type === 'check') {
           l.className = 'row'; l.innerHTML = '<input type="checkbox" id="' + id + '"> <span></span>'; l.querySelector('span').textContent = d.label; l.querySelector('input').title = d.hint || '';
           l.querySelector('input').onchange = function () { st.opt[st.fmt] = Object.assign({}, optsOf(st.fmt)); st.opt[st.fmt][d.key] = this.checked; syncUI(); save(); refreshAll(); };
+        } else if (d.type === 'num') {
+          l.innerHTML = '<span></span><input type="number" id="' + id + '">'; l.querySelector('span').textContent = d.label;
+          var inp = l.querySelector('input'); inp.min = d.min; inp.max = d.max; inp.step = d.step || 1; inp.title = d.hint || '';
+          inp.onchange = function () { st.opt[st.fmt] = Object.assign({}, optsOf(st.fmt)); st.opt[st.fmt][d.key] = +this.value; st.opt[st.fmt] = C.cleanOpts(st.fmt, st.opt[st.fmt]); syncUI(); save(); refreshAll(); };
         } else {
           l.innerHTML = '<span></span><select id="' + id + '"></select>'; l.querySelector('span').textContent = d.label;
           var sel = l.querySelector('select'); sel.title = d.hint || '';
@@ -238,11 +270,11 @@
     var F = C.FORMATS[st.fmt];
     seg.querySelectorAll('button').forEach(function (b) { var k = b.dataset.fmt; b.classList.toggle('on', k === st.fmt); b.disabled = !avail[k]; if (!avail[k]) b.title = C.FORMATS[k].label + ': цей браузер не вміє зберігати такий формат'; });
     $('fmtNote').textContent = F.note;
-    $('qBox').hidden = !F.lossy; $('bgBox').hidden = curAlpha(); renderOpts();
+    $('qBox').hidden = !curLossy(); $('bgBox').hidden = curAlpha(); renderOpts();
     $('q').value = st.q[st.fmt] || 80; $('qV').textContent = st.q[st.fmt] || '';
     qp.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', F.q[+b.dataset.i] === st.q[st.fmt]); });
     $('maxKB').value = st.maxKB; $('bg').value = st.bg; $('suffix').value = st.suffix;
-    var ex = C.outName('фото.png', st.suffix, F.ext, {}); $('nameEx').textContent = 'Приклад: фото.png → ' + ex;
+    var ex = C.outName('фото.png', st.suffix, curExt(), {}); $('nameEx').textContent = 'Приклад: фото.png → ' + ex;
     rs.value = st.ratio; $('customRatio').hidden = st.ratio !== 'custom'; $('ca').value = st.ca; $('cb').value = st.cb;
     var orig = st.ratio === 'orig'; $('fixedSize').hidden = orig; $('origSize').hidden = !orig;
     $('w').value = st.w; $('h').value = C.heightFor(st.w, ratioNow()); $('maxSide').value = st.maxSide;
@@ -254,7 +286,7 @@
   $('q').oninput = function () { st.q[st.fmt] = +this.value; syncUI(); save(); refreshAll(); };
   $('maxKB').onchange = function () { st.maxKB = C.clamp(+this.value || 0, 0, 50000); syncUI(); save(); refreshAll(); };
   $('bg').oninput = function () { st.bg = this.value; save(); refreshAll(); };
-  $('suffix').oninput = function () { st.suffix = this.value.replace(/[\\\/:*?"<>|]+/g, ''); var F = C.FORMATS[st.fmt]; $('nameEx').textContent = 'Приклад: фото.png → ' + C.outName('фото.png', st.suffix, F.ext, {}); save(); };
+  $('suffix').oninput = function () { st.suffix = this.value.replace(/[\\\/:*?"<>|]+/g, ''); $('nameEx').textContent = 'Приклад: фото.png → ' + C.outName('фото.png', st.suffix, curExt(), {}); save(); };
   rs.onchange = function () { st.ratio = rs.value; syncUI(); save(); refreshAll(); };
   $('ca').onchange = function () { st.ca = C.clamp(+this.value || 1, 1, 100); syncUI(); save(); refreshAll(); };
   $('cb').onchange = function () { st.cb = C.clamp(+this.value || 1, 1, 100); syncUI(); save(); refreshAll(); };
@@ -293,11 +325,11 @@
     if (st.busy) return toast('Зачекай, обробка триває');
     toast('Конвертую…'); await runTiles(st.tiles);
     if (st.stop || !st.tiles.every(ready)) return;
-    var used = {}, ext = C.FORMATS[st.fmt].ext, F0 = C.FORMATS[st.fmt];
+    var used = {}, ext = curExt(), F0 = C.FORMATS[st.fmt];
     if (mergeOn()) {
       toast('Збираю в один файл…');
-      var one = await window.ConvertCodecs.merge(F0.codec, st.tiles.map(function (t) { return t.res.blob; }), optsOf(st.fmt));
-      dl('zbyrai-images.' + ext, one); toast('Файл готовий: ' + st.tiles.length + ' стор.'); return;
+      var one = await window.ConvertCodecs.merge(F0.mergeCodec || F0.codec, st.tiles.map(function (t) { return t.res.blob; }), optsOf(st.fmt));
+      dl('zbyrai-images.' + ext, one); toast('Файл готовий: ' + st.tiles.length + ' кадр./стор.'); return;
     }
     var entries = st.tiles.map(function (t) { return { name: C.outName(t.name, st.suffix, ext, used), blob: t.res.blob }; });
     var groups = Z.splitEntries(entries);
@@ -311,7 +343,7 @@
   $('btnOne').onclick = async function () {
     var t = st.sel; if (!t) return toast('Спершу вибери фото');
     if (st.busy) return toast('Зачекай, обробка триває');
-    await runTiles([t]); if (ready(t)) dl(C.outName(t.name, st.suffix, C.FORMATS[st.fmt].ext, {}), t.res.blob);
+    await runTiles([t]); if (ready(t)) dl(C.outName(t.name, st.suffix, curExt(), {}), t.res.blob);
   };
 
   // ---- JSON ----
@@ -344,8 +376,7 @@
     });
   }
   Promise.all([probe('image/webp'), probe('image/avif')]).then(function (r) {
-    avail.webp = r[0]; avail.avif = r[1];
-    if (!avail[st.fmt]) st.fmt = 'jpeg';
+    native.webp = r[0]; native.avif = r[1];
     syncUI(); refreshAll();
   });
 

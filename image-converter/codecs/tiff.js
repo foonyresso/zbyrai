@@ -526,6 +526,6 @@
     return res;
   }
 
-  root.TiffCodec = { info: info, decode: decode, encode: encode, merge: merge, lzwEncode: lzwEncode, lzwDecode: lzwDecode, packbitsEncode: packbitsEncode, packbitsDecode: packbitsDecode };
+  root.TiffCodec = { orient: orient, info: info, decode: decode, encode: encode, merge: merge, lzwEncode: lzwEncode, lzwDecode: lzwDecode, packbitsEncode: packbitsEncode, packbitsDecode: packbitsDecode };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.TiffCodec;
 })(typeof window !== 'undefined' ? window : (typeof self !== 'undefined' ? self : globalThis));

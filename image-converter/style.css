@@ -15,7 +15,7 @@
 .modes { display: flex; flex-direction: column; gap: 6px; } .modes button { text-align: left; }
 .hint { color: var(--faint); font-size: 12.5px; margin: 0; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-.seg button { border: 0; border-radius: 0; background: none; padding: 6px 12px; }
+.seg button { border: 0; border-radius: 0; background: none; padding: 6px 8px; }
 
 .grid { --th: 220px; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--th), 1fr)); gap: 12px; align-items: start; }
 .card { position: relative; background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--line); border-radius: var(--r-md); padding: 6px; content-visibility: auto; contain-intrinsic-size: auto 240px; animation: pop .35s ease both; }
@@ -35,7 +35,7 @@
 .drawer .three button { padding: 6px 4px; font-size: 12px; }
 .drawer label.row { flex-direction: row; align-items: center; gap: 8px; }
 .drawer input[type=text] { width: 100%; }
-.seg.wide { display: grid; grid-template-columns: repeat(4, 1fr); }
+.seg.wide { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); }
 .seg.wide button:disabled { opacity: .4; cursor: not-allowed; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; } .chips button { padding: 4px 9px; font-size: 12px; }
 .chips button.on { background: var(--accent-glow); border-color: var(--accent); color: var(--accent-hi); }

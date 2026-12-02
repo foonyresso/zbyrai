@@ -5,23 +5,24 @@
     return new Promise(function (res) { c.toBlob(res, type, q); });
   }
 
-  // Кодує полотно; з обмеженням ваги (maxBytes) двійковим пошуком добирає найвищу якість, що влізає.
+  // Кодує полотно у blob. Вбудований кодувальник браузера (canvas) або наш кодек (job.codec: {id, opts}). З обмеженням ваги (maxBytes) двійковим пошуком добирає найвищу якість, що влізає.
   async function encode(c, job) {
-    if (job.codec) {
-      // формат без вбудованої підтримки: беремо пікселі й кодуємо власним кодеком
-      var id = c.getContext('2d').getImageData(0, 0, c.width, c.height);
-      return { blob: await root.ConvertCodecs.encode(job.codec.id, { width: id.width, height: id.height, data: id.data }, job.codec.opts), over: false };
+    var px = null;
+    function blobAt(q) {
+      if (!job.codec) return toBlob(c, job.type, job.lossy ? q : undefined);
+      if (!px) px = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+      var o = Object.assign({}, job.codec.opts); if (job.lossy) o.quality = Math.round(q * 100);
+      return root.ConvertCodecs.encode(job.codec.id, { width: px.width, height: px.height, data: px.data }, o);
     }
-    var q = job.lossy ? job.quality : undefined;
-    var blob = await toBlob(c, job.type, q);
+    var blob = await blobAt(job.quality);
     if (!job.lossy || !job.maxBytes || blob.size <= job.maxBytes) return { blob: blob, over: false };
     var lo = 0.05, hi = job.quality, best = null;
     for (var i = 0; i < 7; i++) {
-      var mid = (lo + hi) / 2, b = await toBlob(c, job.type, mid);
+      var mid = (lo + hi) / 2, b = await blobAt(mid);
       if (b.size <= job.maxBytes) { best = b; lo = mid; } else hi = mid;
     }
     if (best) return { blob: best, over: false };
-    return { blob: await toBlob(c, job.type, 0.05), over: true };
+    return { blob: await blobAt(0.05), over: true };
   }
 
   // src — ImageBitmap (вже з урахуванням EXIF-повороту); job: {sx,sy,sw,sh,w,h,type,quality,lossy,maxBytes,bg,alpha}; mk(w,h) створює полотно.

@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Конвертер зображень</title>
-<meta name="description" content="Конвертер зображень: пачка фото в WebP, JPEG, PNG чи AVIF, нові пропорції й розмір, ручний зсув кадру, обмеження ваги, завантаження ZIP. Усе локально в браузері, безкоштовно.">
+<meta name="description" content="Конвертер зображень: пачка фото в WebP, JPEG, PNG, AVIF, JPEG XL, GIF, TIFF, BMP, ICO, TGA, PSD та інші формати, нові пропорції й розмір, ручний зсув кадру, обмеження ваги, завантаження ZIP. Усе локально в браузері, безкоштовно.">
 <link rel="canonical" href="https://zbyrai.pages.dev/image-converter/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Zbyrai">
-<meta property="og:title" content="Конвертер зображень: пачка фото в WebP, JPEG, PNG, AVIF">
+<meta property="og:title" content="Конвертер зображень: пачка фото в WebP, JPEG, PNG, AVIF, TIFF, HEIC та інші формати">
 <meta property="og:description" content="Масово змінюй формат, пропорції й розмір фото, підлаштовуй кадр вручну й забирай усе одним ZIP. Нічого не вантажиться в інтернет.">
 <meta property="og:url" content="https://zbyrai.pages.dev/image-converter/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%2309090c%27/%3E%3Cpath d=%27M6 10h16M18 6l4 4-4 4M26 22H10M14 18l-4 4 4 4%27 fill=%27none%27 stroke=%27%23e0a458%27 stroke-width=%272%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E">
@@ -35,9 +35,9 @@
 <dialog id="help" class="help">
   <form method="dialog"><button class="close" title="Закрити довідку" aria-label="Закрити">×</button></form>
   <h2>Конвертер зображень</h2>
-  <h3>Що це</h3><p>Масовий конвертер картинок. Закидаєш пачку фото, обираєш формат (WebP, JPEG, PNG, AVIF, TIFF), якість, пропорції й розмір у пікселях, і забираєш усе одним ZIP. Усе відбувається у твоєму браузері, фото нікуди не вантажаться.</p>
+  <h3>Що це</h3><p>Масовий конвертер картинок. Закидаєш пачку фото, обираєш формат (WebP, JPEG, PNG, AVIF, JPEG XL, GIF, TIFF, BMP, ICO, TGA, PNM, PCX, QOI, DDS, HDR, EXR, PSD), якість, пропорції й розмір у пікселях, і забираєш усе одним ZIP. Усе відбувається у твоєму браузері, фото нікуди не вантажаться.</p>
   <h3>Для чого</h3><p>Стиснути сотні скриншотів у WebP, щоб вони займали у кілька разів менше місця; привести фото до однакового розміру чи пропорції; підібрати вагу під ліміт сайту.</p>
-  <h3>Як користуватися</h3><ol> <li><b>Додай фото</b> кнопкою внизу або перетягни їх на полотно: мініатюри з'являються по одній.</li> <li><b>Іконки зліва:</b> «Формат» (формат, якість, ліміт ваги, імена файлів), «Розмір» (пропорції й пікселі; друга сторона підлаштовується сама), «Фото» (кадр вибраного фото).</li> <li><b>Кадр.</b> Коли пропорція інша за оригінал, у рамці видно лише частину фото. Перетягни фото в рамці, щоб посунути кадр; колесо мишки наближає; подвійний клік скидає кадр.</li> <li><b>«Порахувати розміри»</b> конвертує все й показує, скільки місця заощаджено. <b>«Завантажити ZIP»</b> угорі збирає готові файли в архів.</li> </ol> <p><b>Угорі:</b> «Завантажити вибране» і «Завантажити ZIP», а також копіювання, експорт та імпорт налаштувань у JSON. <b>TIFF:</b> можна відкривати й зберігати файли TIFF (у т.ч. багатосторінкові, великі); сторінки з'являються окремими фото, а в налаштуваннях формату можна зібрати все назад в один файл.</p> <p>Метадані (EXIF, геодані) під час конвертації прибираються; поворот за EXIF застосовується до пікселів.</p>
+  <h3>Як користуватися</h3><ol> <li><b>Додай фото</b> кнопкою внизу або перетягни їх на полотно: мініатюри з'являються по одній.</li> <li><b>Іконки зліва:</b> «Формат» (формат, якість, ліміт ваги, імена файлів), «Розмір» (пропорції й пікселі; друга сторона підлаштовується сама), «Фото» (кадр вибраного фото).</li> <li><b>Кадр.</b> Коли пропорція інша за оригінал, у рамці видно лише частину фото. Перетягни фото в рамці, щоб посунути кадр; колесо мишки наближає; подвійний клік скидає кадр.</li> <li><b>«Порахувати розміри»</b> конвертує все й показує, скільки місця заощаджено. <b>«Завантажити ZIP»</b> угорі збирає готові файли в архів.</li> </ol> <p><b>Угорі:</b> «Завантажити вибране» і «Завантажити ZIP», а також копіювання, експорт та імпорт налаштувань у JSON. <b>Формати на вході:</b> усі, що пишуться, а ще HEIC/HEIF, SVG і RAW камер (для RAW береться вбудований JPEG-перегляд, це не повний прояв). Файли з кількома сторінками чи кадрами (TIFF, GIF, APNG, ICO) розкладаються на окремі фото; у налаштуваннях формату їх можна знову зібрати в один файл. <b>Налаштування формату</b> (глибина кольору, стиснення, прозорість тощо) з'являються під вибором формату; великі файли обробляються у фоні без зависання.</p> <p>Метадані (EXIF, геодані) під час конвертації прибираються; поворот за EXIF застосовується до пікселів.</p>
 </dialog>
 
 <main class="stage" id="work">
@@ -116,7 +116,7 @@
 
   <div class="bar">
     <button class="btn-main" id="btnAdd" title="Вибрати одне чи кілька фото з комп'ютера">＋ Додати фото</button>
-    <input type="file" id="fileImg" accept="image/*,.tif,.tiff" multiple hidden>
+    <input type="file" id="fileImg" accept="image/*,.jpg,.jpeg,.jpe,.jfif,.png,.apng,.webp,.avif,.gif,.bmp,.dib,.ico,.cur,.tif,.tiff,.jxl,.heic,.heif,.hif,.svg,.tga,.icb,.vda,.vst,.ppm,.pgm,.pbm,.pnm,.pam,.pfm,.pcx,.qoi,.dds,.hdr,.exr,.psd,.psb,.cr2,.cr3,.crw,.nef,.nrw,.arw,.sr2,.srf,.raf,.orf,.rw2,.pef,.dng,.srw,.3fr,.erf,.kdc,.mrw,.x3f,.rwl,.iiq" multiple hidden>
     <button id="btnCalc" title="Конвертувати всі фото зараз і показати вагу кожного та загальну економію">Порахувати розміри</button>
     <button id="btnResetAll" title="Скинути кадр (наближення й зсув) у всіх фото">Скинути кадри</button>
     <button id="btnClear" title="Прибрати всі фото зі списку">Очистити</button>
@@ -129,8 +129,27 @@
 
 <script src="./zb-ui.js"></script>
 <script src="./convert-core.js"></script>
-<script src="./codecs/inflate.js"></script>
 <script src="./codecs/tiff.js"></script>
+<script src="./codecs/raw.js"></script>
+<script src="./codecs/inflate.js"></script>
+<script src="./codecs/png.js"></script>
+<script src="./codecs/gif.js"></script>
+<script src="./codecs/bmp.js"></script>
+<script src="./codecs/pixels.js"></script>
+<script src="./codecs/ico.js"></script>
+<script src="./codecs/tga.js"></script>
+<script src="./codecs/pnm.js"></script>
+<script src="./codecs/pcx.js"></script>
+<script src="./codecs/qoi.js"></script>
+<script src="./codecs/dds.js"></script>
+<script src="./codecs/hdr.js"></script>
+<script src="./codecs/exr.js"></script>
+<script src="./codecs/psd.js"></script>
+<script src="./codecs/wasmload.js"></script>
+<script src="./codecs/jxl.js"></script>
+<script src="./codecs/heic.js"></script>
+<script src="./codecs/avifenc.js"></script>
+<script src="./codecs/webpenc.js"></script>
 <script src="./codecs/registry.js"></script>
 <script src="./zip-core.js"></script>
 <script src="./convert-render.js"></script>
