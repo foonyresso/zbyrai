@@ -25,4 +25,20 @@ test('перенесення фігури зберігає площу', () => {
   const sq = [{ lat: 50, lng: 30 }, { lat: 50, lng: 31 }, { lat: 51, lng: 31 }, { lat: 51, lng: 30 }];
   const m = C.moveShape(sq, { lat: 0, lng: 20 }); near(C.polyArea(m) / C.polyArea(sq), 1, 0.01); near(C.centroid(m).lat, 0, 0.1);
 });
+test('describe: квадрат 1×1 км', () => {
+  const dLat = 1000 / 111195, dLng = dLat / Math.cos(50 * Math.PI / 180);
+  const d = C.describe({ type: 'polygon', pts: [{ lat: 50, lng: 30 }, { lat: 50, lng: 30 + dLng }, { lat: 50 + dLat, lng: 30 + dLng }, { lat: 50 + dLat, lng: 30 }] });
+  assert.strictEqual(d.kind, 'polygon'); near(d.area, 1e6, 6000); near(d.perimeter, 4000, 20); near(d.longest.m, 1000, 6); near(d.bbox.widthM, 1000, 6); near(d.bbox.heightM, 1000, 6); assert.strictEqual(d.points, 4); near(d.center.lat, 50 + dLat / 2, 1e-4);
+});
+test('describe: лінія на схід має азимут ≈ 90° (Сх), на північ ≈ 0° (Пн)', () => {
+  const e = C.describe({ type: 'line', pts: [{ lat: 0, lng: 0 }, { lat: 0, lng: 1 }] }), n = C.describe({ type: 'line', pts: [{ lat: 0, lng: 0 }, { lat: 1, lng: 0 }, { lat: 1, lng: 0.5 }] });
+  assert.strictEqual(e.kind, 'line'); near(e.bearing, 90, 1e-6); assert.strictEqual(e.compass, 'Сх'); near(e.direct, 111195, 50);
+  near(n.bearing, 26.7, 0.5); assert.strictEqual(n.compass, 'ПнСх'); assert.ok(n.length > n.direct); near(n.longest.m, 111195, 50);
+  assert.strictEqual(C.compass(350), 'Пн'); assert.strictEqual(C.compass(-90), 'Зх');
+});
+test('describe: коло радіуса 1 км (площа π км², довжина 2π км)', () => {
+  const c = { lat: 50, lng: 30, r: 1000 }, d = C.describe({ type: 'polygon', circle: c, pts: C.circlePts(c, c.r, 120) });
+  assert.strictEqual(d.kind, 'circle'); near(d.area, Math.PI * 1e6, 100); near(d.circumference, 2000 * Math.PI, 1); near(d.diameter, 2000, 1e-9); near(C.polyArea(C.circlePts(c, c.r, 360)), d.area, 400);
+});
+test('описи фігур без точок не падають', () => { assert.strictEqual(C.describe({ type: 'line', pts: [] }).kind, 'empty'); assert.strictEqual(C.describe({ type: 'line', pts: [{ lat: 1, lng: 1 }] }).kind, 'empty'); });
 console.log(failed ? `\n${failed} не пройдено` : '\nУсі перевірки пройдено'); process.exit(failed ? 1 : 0);

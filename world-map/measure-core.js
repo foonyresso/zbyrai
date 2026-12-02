@@ -114,6 +114,39 @@
   function antipode(p) { return { lat: -p.lat, lng: ((p.lng + 360) % 360) - 180 }; }
   const fmtCoord = p => p.lat.toFixed(5) + ', ' + p.lng.toFixed(5);
 
-  const api = { bearing, dest, circlePts, centroid, moveShape, antipode, fmtCoord, dist, pathLength, polyArea, fmtLen, fmtArea, toGeoJSON, fromGeoJSON, LEN, AREA };
+
+  // сторони світу для азимута (8 напрямків)
+  const compass = d => ['Пн', 'ПнСх', 'Сх', 'ПдСх', 'Пд', 'ПдЗх', 'Зх', 'ПнЗх'][Math.round((((d % 360) + 360) % 360) / 45) % 8];
+  // охоплюючий прямокутник (без переходу через антимеридіан) і його розмір у метрах
+  function bbox(pts) {
+    let s = 90, n = -90, w = 180, e = -180;
+    pts.forEach(p => { s = Math.min(s, p.lat); n = Math.max(n, p.lat); w = Math.min(w, p.lng); e = Math.max(e, p.lng); });
+    const mid = (s + n) / 2;
+    return { s, n, w, e, widthM: dist({ lat: mid, lng: w }, { lat: mid, lng: e }), heightM: dist({ lat: s, lng: w }, { lat: n, lng: w }) };
+  }
+  // найдовший відрізок ламаної (для замкненої з урахуванням останнього); i — номер початкової точки
+  function longestSegment(pts, closed) {
+    let best = { m: 0, i: 0 }; const n = pts.length;
+    for (let i = 0; i < (closed ? n : n - 1); i++) { const d = dist(pts[i], pts[(i + 1) % n]); if (d > best.m) best = { m: d, i }; }
+    return best;
+  }
+  // площа кола радіуса r (м) на сфері, м²
+  const capArea = r => 2 * Math.PI * R * R * (1 - Math.cos(r / R));
+  // усі корисні величини фігури: shape = {type, pts, circle?:{lat,lng,r}}
+  function describe(s) {
+    const p = s.pts, n = p.length, o = { type: s.type, points: n };
+    if (s.circle) {
+      const r = s.circle.r;
+      return Object.assign(o, { kind: 'circle', radius: r, diameter: 2 * r, circumference: 2 * Math.PI * R * Math.sin(r / R), area: capArea(r), center: { lat: s.circle.lat, lng: s.circle.lng }, bbox: bbox(p) });
+    }
+    if (n < 2) return Object.assign(o, { kind: 'empty' });
+    const closed = s.type === 'polygon' && n > 2, bb = bbox(p);
+    Object.assign(o, { kind: closed ? 'polygon' : 'line', length: pathLength(p, false), longest: longestSegment(p, closed), center: centroid(p), bbox: bb });
+    if (closed) Object.assign(o, { perimeter: pathLength(p, true), area: polyArea(p) });
+    else { const a = (deg(bearing(p[0], p[n - 1])) + 360) % 360; Object.assign(o, { direct: dist(p[0], p[n - 1]), bearing: a, compass: compass(a) }); }
+    return o;
+  }
+
+  const api = { compass, bbox, longestSegment, capArea, describe, bearing, dest, circlePts, centroid, moveShape, antipode, fmtCoord, dist, pathLength, polyArea, fmtLen, fmtArea, toGeoJSON, fromGeoJSON, LEN, AREA };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MeasureCore = api;
 })(typeof self !== 'undefined' ? self : this);
