@@ -33,10 +33,10 @@ test('запобіжник OSM менший, ніж Esri; адреса плит�
   assert.strictEqual(X.tileUrl('osm', 5, 3, 7), 'https://tile.openstreetmap.org/5/3/7.png');
 });
 test('формат розмірів', () => { assert.strictEqual(X.fmtBytes(500 * 1048576), '500 МБ'); assert.strictEqual(X.fmtBytes(1.5 * 1073741824), '1,5 ГБ'); assert.ok(X.fmtPx(64e6).includes('Мпкс')); });
-test('масштаб «max»: схема OSM вміщується в ліміт плиток, супутник бере 19', () => {
+test('масштаб «max»: схема OSM у межах запобіжника, супутник бере 19', () => {
   const b = { south: 50.44, north: 50.46, west: 30.50, east: 30.54 };
   const o = X.plan(b, { src: 'osm', zoom: 'max', fmt: 'png' }), s = X.plan(b, { src: 'sat', zoom: 'max', fmt: 'png' });
-  assert.ok(o.zoom < 19 && !o.overLimit && o.tilesUnique <= 300); assert.ok(X.area(b, o.zoom + 1).tiles > 300);
+  assert.ok(o.zoom < 19 && !o.overLimit && o.tilesUnique <= 2000); assert.ok(X.area(b, o.zoom + 1).tiles > 2000);
   assert.strictEqual(s.zoom, 19); assert.ok(!s.overLimit);
   const huge = X.plan({ south: 40, north: 55, west: 20, east: 45 }, { src: 'sat', zoom: 'max', fmt: 'png' }); assert.ok(!huge.overLimit && huge.zoom < 19);
 });
@@ -52,8 +52,11 @@ test('типова ділянка (екран 1300×800 на масштабі 17
   const dLng = 1300 / (256 * Math.pow(2, 17)) * 360, dLat = 800 / (256 * Math.pow(2, 17)) * 360 * Math.cos(50.45 * Math.PI / 180);
   const b = { south: 50.45 - dLat / 2, north: 50.45 + dLat / 2, west: 30.52 - dLng / 2, east: 30.52 + dLng / 2 };
   ['sat', 'street', 'topo'].forEach(src => [17, 18, 19].forEach(z => { const p = X.plan(b, { src, zoom: z, fmt: 'png', overlays: ['bnd', 'road'] }); assert.ok(!p.overLimit, src + ' z' + z + ' заблоковано: ' + p.tilesUnique + ' > ' + p.maxTiles); assert.strictEqual(p.pieces, 1); }));
-  assert.ok(!X.plan(b, { src: 'osm', zoom: 18, fmt: 'png' }).overLimit);
-  assert.ok(X.plan(b, { src: 'osm', zoom: 19, fmt: 'png' }).overLimit); // схема OSM: ліміт плиток (масове завантаження заборонене)
+  const o18 = X.plan(b, { src: 'osm', zoom: 18, fmt: 'png' }), o19 = X.plan(b, { src: 'osm', zoom: 19, fmt: 'png' });
+  assert.ok(!o18.overLimit && !o18.soft);
+  assert.ok(!o19.overLimit && o19.soft); // OSM: понад 300 плиток лише м'яке попередження й підтвердження, не блокування
+  assert.ok(X.plan({ south: 40, north: 55, west: 20, east: 45 }, { src: 'osm', zoom: 19, fmt: 'png' }).overLimit); // запобіжник 2000
+  assert.ok(!X.plan(b, { src: 'street', zoom: 19, fmt: 'png' }).soft);
   assert.strictEqual(X.plan(b, { src: 'street', zoom: 'max', fmt: 'png' }).zoom, 19);
 });
 console.log(failed ? `\n${failed} не пройдено` : '\nУсі перевірки пройдено');

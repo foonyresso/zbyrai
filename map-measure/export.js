@@ -101,6 +101,7 @@
     why = '';
     if (pl.overLimit) why = (`Ділянка завелика: ${pl.tilesUnique} плиток, а можна не більше ${pl.maxTiles}. ` + (osm ? 'Для «Схеми (OSM)» ліміт малий, бо OpenStreetMap забороняє масове завантаження плиток; ліміт залежить від розміру ділянки й масштабу (чим більший масштаб, тим менша ділянка влізе). ' : '') + (fit ? `Що робити: натисни «Підібрати масштаб ${fit}»` : 'Що робити: зменш ділянку') + (osm ? ', або вибери «Вулиці», «Супутник» чи «Топо» (там ліміт більший).' : ' чи зменш ділянку.'));
     if (why) warn.push(why);
+    else if (pl.soft) warn.push(`Багато плиток для OpenStreetMap: ${pl.tilesUnique} (звично до ${pl.softTiles}). Сервер просить не качати масово, тому програма качатиме обережно (2 запити, паузи, кеш браузера, підпис джерела); це довше. Щоб швидше й без обмежень, вибери «Вулиці», «Супутник» чи «Топо».`);
     else if (pl.tilesTotal > 3000) warn.push(`Це довго: ≈ ${pl.tilesTotal} плиток. Можна скасувати будь-коли.`);
     if (pl.partRamBytes > 600 * 1048576) warn.push('Одна частина потребує багато пам\'яті, на слабкому ПК чи в Safari може не вийти: обери менший розмір картинки.');
     if (pl.zoom >= 18 && P.src === 'sat') warn.push('У багатьох місцях супутникових знімків немає на найбільшому наближенні (сірі плитки): перевір кнопкою «Перевірити центр».');
@@ -114,6 +115,7 @@
       ${warn.map(t => `<div class="warn">${t}</div>`).join('')}`;
     // кнопка лишається активною: на завеликій ділянці клік показує причину, а не мовчить
     go.disabled = !!abort;
+    $('exSoft').hidden = true;
     $('exWhy').hidden = !why; $('exWhy').textContent = why ? 'Не можу створити картинку. ' + why : '';
     go.title = why ? 'Ділянка завелика для цього масштабу: клік покаже причину й що робити' : 'Завантажити плитки, зібрати картинку й зберегти файл';
   }
@@ -147,15 +149,18 @@
   const prog = (txt, pct) => { $('exProgBox').hidden = txt === null; if (txt !== null) { $('exProgTxt').textContent = txt; $('exProg').value = pct; } };
   const unload = e => { e.preventDefault(); e.returnValue = ''; };
   $('exCancel').onclick = () => { if (abort) abort.abort(); };
-  $('exGo').onclick = async () => {
+  $('exForce').onclick = () => run(true);
+  $('exGo').onclick = () => run(false);
+  async function run(force) {
     if (abort) return;
     if (!P.bounds) return note('Спершу виділи ділянку: «Виділити на карті» або «Взяти поточний вигляд».');
     const pl = planNow();
     if (pl.overLimit) { note('Не можу створити картинку. ' + why); $('exWhy').scrollIntoView({ block: 'nearest' }); return; }
+    if (pl.soft && !force) { $('exSoft').hidden = false; note(`Багато плиток для OpenStreetMap (${pl.tilesUnique}). Натисни «Все одно створити», якщо справді треба.`); return; }
     if (pl.tilesTotal > 3000 && !confirm(`Потрібно ≈ ${pl.tilesTotal} плиток і чимало часу. Продовжити?`)) return;
     if (pl.pieces > 1 && P.multi === 'files' && !confirm(`Буде завантажено ${pl.pieces} окремих файлів. Браузер може запитати дозвіл на кілька завантажень. Продовжити?`)) return;
     abort = new AbortController(); update();
-    $('exGo').hidden = true; $('exCancel').hidden = false; prog('Починаю…', 0);
+    $('exSoft').hidden = true; $('exGo').hidden = true; $('exCancel').hidden = false; prog('Починаю…', 0);
     let lock = null; try { lock = await navigator.wakeLock.request('screen'); } catch (e) { /* ок */ }
     window.addEventListener('beforeunload', unload);
     try {
@@ -172,9 +177,9 @@
       window.removeEventListener('beforeunload', unload); if (lock) try { lock.release(); } catch (e) { /* ок */ }
       abort = null; prog(null); $('exGo').hidden = false; $('exCancel').hidden = true; update();
     }
-  };
+  }
 
-  window.MM.exportArea = { P, setBounds, planNow, update };
+    window.MM.exportArea = { P, setBounds, planNow, update };
   window.MM.onOverlays = update;
   showRect(); update();
 })();

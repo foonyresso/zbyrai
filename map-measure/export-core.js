@@ -5,7 +5,7 @@
   var ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
   var SOURCES = {
     sat: { name: 'Супутник', url: ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', credit: 'Знімки © Esri, Maxar, Earthstar Geographics', maxTiles: 12000, bytesPx: 2.2 },
-    osm: { name: 'Схема', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', credit: '© OpenStreetMap', maxTiles: 300, bytesPx: 0.3 }, // OSM забороняє масове завантаження: лише невеликі ділянки (кілька екранів)
+    osm: { name: 'Схема', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', credit: '© OpenStreetMap', maxTiles: 2000, softTiles: 300, bytesPx: 0.3 }, // OSM просить не качати масово: понад softTiles лише після підтвердження, обережно (2 запити, паузи); maxTiles — запобіжник
     topo: { name: 'Топо', url: ESRI + 'World_Topo_Map/MapServer/tile/{z}/{y}/{x}', credit: 'Карта © Esri, HERE, Garmin, FAO, NOAA, USGS, OpenStreetMap', maxTiles: 12000, bytesPx: 1 },
     street: { name: 'Вулиці', url: ESRI + 'World_Street_Map/MapServer/tile/{z}/{y}/{x}', credit: 'Карта © Esri, HERE, Garmin, OpenStreetMap', maxTiles: 12000, bytesPx: 0.6 },
     // шари поверх основної карти (прозорі плитки)
@@ -86,7 +86,9 @@
       pixels: a.w * a.h, tilesUnique: a.tiles, tilesTotal: layers.length * g.parts.reduce(function (s, p) { return s + tilesOf(a, p).length; }, 0),
       partRamBytes: g.pw * g.ph * 4 * 2, // полотно RGBA + буфер кодування (з запасом)
       estBytes: a.w * a.h * k,
-      overLimit: a.tiles > cap, maxTiles: cap
+      overLimit: a.tiles > cap, maxTiles: cap,
+      soft: a.tiles <= cap && layers.some(function (l) { return SOURCES[l].softTiles && a.tiles > SOURCES[l].softTiles; }),
+      softTiles: layers.reduce(function (m, l) { return SOURCES[l].softTiles ? Math.min(m, SOURCES[l].softTiles) : m; }, 1e9)
     };
   }
 

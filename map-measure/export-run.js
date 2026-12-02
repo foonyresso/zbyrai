@@ -1,6 +1,7 @@
 // Що тут: виконання експорту ділянки карти: завантаження плиток (паралельно, з повторами), складання кожної частини на полотні, кодування в PNG/JPG/WebP, видача окремими файлами або ZIP. Лише браузер. Пам'ять: одночасно одне полотно однієї частини.
 (function (root) {
   var X = root.ExportCore, Z = root.ZipCore;
+  var DELAY = { osm: 150 }; // пауза (мс) після кожного мережевого запиту до сервера, що просить бути обережним
   var BG = '#2a2f36';            // колір плитки, якої немає
   var CACHE_MAX = 150;           // плиток у пам'яті (≈ 40 МБ): сусідні частини ділять крайні плитки
   var cache = new Map();
@@ -23,7 +24,8 @@
     for (var a = 0; a < 4; a++) {
       if (signal.aborted) throw aborted();
       try {
-        var r = await fetch(url, { signal: signal, mode: 'cors' });
+        var r = await fetch(url, { signal: signal, mode: 'cors', cache: src === 'osm' ? 'force-cache' : 'default' }); // OSM: беремо з кешу браузера, якщо плитка вже була
+        if (DELAY[src]) await sleep(DELAY[src]);
         if (r.status === 404 || r.status === 400) { st.ok++; return null; }
         if (!r.ok) throw new Error('HTTP ' + r.status);
         var bmp = await createImageBitmap(await r.blob());
@@ -66,7 +68,7 @@
             if (done % 4 === 0) info(pi + 1, 'tiles');
           }
         }));
-        if (o.credit && part.ox + part.w === a.w && part.oy + part.h === a.h) {
+        if ((o.credit || pl.layers.indexOf('osm') >= 0) && part.ox + part.w === a.w && part.oy + part.h === a.h) {
           var fs = Math.max(12, Math.min(48, Math.round(a.w / 90))), txt = pl.layers.map(function (k) { return X.SOURCES[k].credit; }).join(' · ');
           ctx.font = fs + 'px sans-serif'; ctx.textBaseline = 'bottom'; ctx.textAlign = 'right';
           var tw = ctx.measureText(txt).width;
