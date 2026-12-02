@@ -2,7 +2,7 @@
 (function () {
   var R = RadioCore, X = ExportCore, SRC = X.SOURCES;
   var map, tiles = {}, cur = '', items = [], list = [], favs = {}, playingId = '', canvas, ctx, pad = 0.12, cCenter, cZoom, queued = false, loadCb = function () {}, cw = 0, ch = 0, cdpr = 0, handlers = { pick: function () {}, hover: function () {} };
-  var BASE = Object.keys(SRC).filter(function (k) { return !SRC[k].overlay && !SRC[k].exportOnly; });
+  var BASE = Object.keys(SRC).filter(function (k) { return !SRC[k].overlay && !SRC[k].exportOnly && !SRC[k].body; });
 
   function init(el, view, layer) {
     map = L.map(el, { zoomControl: false, minZoom: 2, maxZoom: 19, zoomAnimation: true, markerZoomAnimation: false, worldCopyJump: false, attributionControl: true,
