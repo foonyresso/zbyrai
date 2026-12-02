@@ -19,8 +19,11 @@
     async function runMain(t) {
       mainBusy = true;
       try {
-        var bmp = await ConvertRender.decode(t.file);
-        try { t.resolve(await ConvertRender.render(bmp, t.job, mkDom)); } finally { bmp.close && bmp.close(); }
+        if (t.kind === 'thumb') t.resolve(await ConvertRender.thumb(t.file, t.page, mkDom));
+        else {
+          var d = await ConvertRender.decode(t.file, { page: t.page });
+          try { t.resolve(await ConvertRender.render(d.bmp, t.job, mkDom)); } finally { d.bmp.close && d.bmp.close(); }
+        }
       } catch (e) { t.reject(e); }
       mainBusy = false; pump();
     }
@@ -29,11 +32,12 @@
       for (var i = 0; i < workers.length && queue.length; i++) {
         if (workers[i].busy) continue;
         var t = queue.shift(); workers[i].busy = t; jobs[t.id] = t;
-        workers[i].postMessage({ id: t.id, file: t.file, job: t.job });
+        workers[i].postMessage({ id: t.id, kind: t.kind, file: t.file, page: t.page, job: t.job });
       }
     }
     return {
-      run: function (file, job) { return new Promise(function (resolve, reject) { queue.push({ id: nextId++, file: file, job: job, resolve: resolve, reject: reject }); pump(); }); },
+      run: function (file, job, page) { return new Promise(function (resolve, reject) { queue.push({ id: nextId++, kind: 'convert', file: file, page: page || 0, job: job, resolve: resolve, reject: reject }); pump(); }); },
+      thumb: function (file, page) { return new Promise(function (resolve, reject) { queue.push({ id: nextId++, kind: 'thumb', file: file, page: page || 0, resolve: resolve, reject: reject }); pump(); }); },
       clear: function () { queue.forEach(function (t) { t.reject(new Error('cancel')); }); queue.length = 0; },
       mode: function () { return broken ? 'main' : 'worker'; }
     };

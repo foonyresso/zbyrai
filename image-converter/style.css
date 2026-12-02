@@ -47,3 +47,5 @@
 .stagebox { position: absolute; inset: 0; padding: 66px 14px 70px 84px; overflow: auto; }
 .rail button.on, #btnBlank.on, .seg button.on, .modes button.on { background: var(--accent-glow); border-color: var(--accent); color: var(--accent-hi); }
 @media (max-width: 760px) { .stagebox { padding: 110px 8px 120px; } }
+.top-btn { padding: 5px 10px; font-size: 13px; white-space: nowrap; }
+@media (max-width: 760px) { .top { flex-wrap: wrap; } .top-btn { font-size: 12px; padding: 4px 8px; } }
