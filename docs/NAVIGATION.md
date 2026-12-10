@@ -8,6 +8,7 @@
 | [zakladyny.md](zakladyny.md) | Закладини: правила гри, баланс |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Головна ідея сайту: механіки окремо (`mechanics/`), інструменти їх комбінують; перелік механік |
 | [video-editor.md](video-editor.md) | Відео редактор і конвертер: модель частин, файли, як працює експорт, джерела й ліцензії бібліотек, план етапу 2 |
+| [image-upscaler.md](image-upscaler.md) | Апскейлер конвертера зображень: варіанти (прості алгоритми, малі й важкі нейромережі), типи зображень, пресети, файли `image-converter/upscale/`, моделі, джерела й ліцензії |
 | [image-converter.md](image-converter.md) | Конвертер зображень: кодеки форматів (`image-converter/codecs/`), як додати формат, джерела й ліцензії |
 | [tools-map.md](tools-map.md) | Кожен інструмент: папка, код, тести, ключ localStorage |
 | [shared-files.md](shared-files.md) | Спільні файли: тема, хаб, sitemap, скрипти в `tools/` |
@@ -49,7 +50,7 @@ world-map/             Карта світу (колишній «Вимірюв�
 radio-map/              Радіокарта: радіостанції світу точками на карті (Radio Browser), клік вмикає потік: radio-geo.js (рамки країн, перевірка координат), radio-core.js (записи, фільтри, кластеризація, ICY, проксі, файл обраного; тест у test/), radio-api.js (сервери, завантаження, кеш IndexedDB), radio-player.js (аудіо, помилки, назва треку), radio-map.js (Leaflet, джерела карт, canvas-точки), radio-store.js (localStorage rm_*), radio-panels.js (меню), radio-app.js (запуск, плеєр); див. README.md всередині
 shared/map/             спільний код карт: export-core.js (джерела карт, плитки) і Leaflet (leaflet.js/css); копії в world-map/ і radio-map/ робить tools/sync-theme.mjs
 map-measure/            лише index.html-перенаправлення на world-map/ (старі закладки)
-image-converter/         Конвертер зображень (convert-core, zip-core, convert-render, воркер і пул, app.js); codecs/ (registry, pixels, tiff, png, gif, bmp, ico, tga, pnm, pcx, qoi, dds, hdr, exr, psd, raw, jxl, heic, vendor/ з wasm): див. image-converter.md; test/ (convert.test.js, tiff.test.js, codecs.test.js, fixtures/)
+image-converter/         Конвертер зображень (convert-core, zip-core, convert-render, воркер і пул, app.js, app-up.js: панель апскейлу); upscale/ (up-core, up-resample, up-nn, up-run, up-caps, vendor/ TF.js, models/ Real-ESRGAN і Real-CUGAN): див. image-upscaler.md; codecs/ (registry, pixels, tiff, png, gif, bmp, ico, tga, pnm, pcx, qoi, dds, hdr, exr, psd, raw, jxl, heic, vendor/ з wasm): див. image-converter.md; test/ (convert.test.js, tiff.test.js, codecs.test.js, upscale.test.js, fixtures/)
 video-editor/           Відео редактор і конвертер: див. video-editor.md; ve-core (логіка), ve-engine (ffmpeg.wasm), ve-player/timeline/thumbs/crop (вигляд), ve-panels/export (меню, експорт), vendor/ (обгортка ffmpeg, джерела й ліцензії)
 audio-editor/            Аудіо редактор і конвертер: audio-core (монтаж), dsp-core (тон, швидкість, фейди), render-core, encode-core, wav-core, ffmpeg-loader (+vendor/), воркер і пул, timeline.js (хвиля), app.js
 <інструмент>/            index.html, app.js, *-core.js, style.css, theme.css, README.md, test/

@@ -4,13 +4,14 @@
   var LS = 'ic_';
   var st = JSON.parse(JSON.stringify(C.DEFAULTS));
   st.thumb = 220; st.crops = {}; st.tiles = []; st.sel = null; st.busy = false; st.stop = false;
+  st.up = window.UpCore.clean(null); st.upo = {}; // апскейл: налаштування партії й власні налаштування фото за іменем (див. app-up.js)
   var avail = {}, native = { webp: true, avif: true };
   Object.keys(C.FORMATS).forEach(function (k) { avail[k] = true; });
   var pool = window.ConvertPool.create(Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1)));
   var seq = 0;
 
   function save() { try { localStorage.setItem(LS + 'cfg', JSON.stringify(cfgOnly())); } catch (e) {} }
-  function cfgOnly() { var o = {}; Object.keys(C.DEFAULTS).forEach(function (k) { o[k] = st[k]; }); o.thumb = st.thumb; return o; }
+  function cfgOnly() { var o = {}; Object.keys(C.DEFAULTS).forEach(function (k) { o[k] = st[k]; }); o.thumb = st.thumb; o.up = st.up; return o; }
   function optsOf(fmt) { return C.cleanOpts(fmt, st.opt[fmt]); }
   function applyCfg(s) {
     if (!s) return;
@@ -23,6 +24,7 @@
     st.w = C.clamp(+s.w || 1920, 16, 12000); st.maxSide = C.clamp(+s.maxSide || 0, 0, 12000);
     st.noUp = s.noUp !== false; st.suffix = typeof s.suffix === 'string' ? s.suffix.slice(0, 20) : st.suffix;
     if (+s.thumb) st.thumb = C.clamp(+s.thumb, 120, 420);
+    if (s.up && typeof s.up === 'object') st.up = window.UpCore.clean(s.up);
     st.opt = {}; Object.keys(C.FORMATS).forEach(function (k) { if (C.FORMATS[k].options) st.opt[k] = C.cleanOpts(k, s.opt && s.opt[k]); });
   }
   try { applyCfg(JSON.parse(localStorage.getItem(LS + 'cfg') || 'null')); } catch (e) {}
@@ -41,6 +43,7 @@
     var F = C.FORMATS[st.fmt], r = frameR(t), c = C.cropRect(t.iw, t.ih, r, t.z, t.fx, t.fy), o = C.outSize(st, r, c.sw, c.sh), op = optsOf(st.fmt);
     var lossy = curLossy();
     var j = { sx: c.sx, sy: c.sy, sw: c.sw, sh: c.sh, w: o.w, h: o.h, type: F.mime, lossy: lossy, quality: (st.q[st.fmt] || 80) / 100, maxBytes: lossy ? st.maxKB * 1024 : 0, bg: st.bg, alpha: curAlpha(), page: t.page || 0 };
+    var uj = window.UpUI && window.UpUI.jobUp(t, o); if (uj) j.up = uj;
     if (F.codec) j.codec = { id: F.codec, opts: op };
     else if (F.fallback && native[st.fmt] === false) j.codec = { id: F.fallback, opts: {} };
     return j;
@@ -60,12 +63,15 @@
   }
   function capText(t) {
     var o = C.outSize(st, frameR(t), C.cropRect(t.iw, t.ih, frameR(t), t.z, t.fx, t.fy).sw, C.cropRect(t.iw, t.ih, frameR(t), t.z, t.fx, t.fy).sh);
-    t.szEl.textContent = t.iw + '×' + t.ih + ' · ' + C.fmtBytes(t.file.size) + ' → ' + o.w + '×' + o.h;
+    var fd = window.UpUI ? window.UpUI.finalDims(t, o.w, o.h) : null, big = fd && fd.tooBig;
+    t.szEl.textContent = t.iw + '×' + t.ih + ' · ' + C.fmtBytes(t.file.size) + ' → ' + (fd && fd.k > 1 ? fd.w + '×' + fd.h + ' (×' + +fd.k.toFixed(2) + ')' : o.w + '×' + o.h);
     var ok = t.res && t.res.key === keyOf(jobFor(t));
     if (ok) {
-      t.resEl.textContent = C.fmtBytes(t.res.blob.size) + ' (' + (C.saving(t.file.size, t.res.blob.size) >= 0 ? '−' : '+') + Math.abs(C.saving(t.file.size, t.res.blob.size)) + '%)' + (t.res.over ? ' · вище ліміту' : '');
-      t.resEl.className = 'res' + (t.res.over || t.res.blob.size > t.file.size ? ' bad' : '');
-    } else { t.resEl.textContent = t.res ? 'застаріло, перерахуй' : ''; t.resEl.className = 'res'; }
+      t.resEl.textContent = C.fmtBytes(t.res.blob.size) + ' (' + (C.saving(t.file.size, t.res.blob.size) >= 0 ? '−' : '+') + Math.abs(C.saving(t.file.size, t.res.blob.size)) + '%)' + (t.res.over ? ' · вище ліміту' : '') + (t.res.used ? ' · ' + t.res.used : '') + (t.res.note ? ' · ' + t.res.note : '');
+      t.resEl.className = 'res' + (t.res.over || t.res.blob.size > t.file.size && !(fd && fd.k > 1) ? ' bad' : '');
+    } else if (t.prog) { t.resEl.textContent = t.prog; t.resEl.className = 'res'; }
+    else if (big) { t.resEl.textContent = 'завелике: зменш кратність'; t.resEl.className = 'res bad'; }
+    else { t.resEl.textContent = t.res ? 'застаріло, перерахуй' : ''; t.resEl.className = 'res'; }
   }
   function refreshTile(t) { frameStyle(t); capText(t); }
   function refreshAll() { st.tiles.forEach(refreshTile); summary(); }
@@ -105,7 +111,7 @@
   function select(t) {
     if (st.sel && st.sel.el) st.sel.el.classList.remove('sel');
     st.sel = t; if (t) t.el.classList.add('sel');
-    syncSel();
+    syncSel(); if (window.UpUI) window.UpUI.sync();
   }
   function syncSel() {
     var t = st.sel; $('noSel').hidden = !!t; $('selCtls').hidden = !t;
@@ -148,7 +154,8 @@
   function pageName(f, p, total) { if (total <= 1) return f.name; var m = /^(.*?)(\.[^.\/\\]+)?$/.exec(f.name); return m[1] + ' (стор. ' + (p + 1) + ')' + (m[2] || ''); }
   function addTile(t) {
     var cr = st.crops[t.name]; if (cr) { t.z = cr.z; t.fx = cr.fx; t.fy = cr.fy; }
-    insertSorted(t); buildCard(t);
+    if (st.upo[t.name]) t.upo = window.UpCore.clean(st.upo[t.name]);
+    insertSorted(t); buildCard(t); if (window.UpUI) window.UpUI.classify(t);
   }
   // SVG браузер читає лише на сторінці: перетворюємо на PNG потрібного розміру (довга сторона щонайменше 2048 px, щоб лишалась різкість).
   async function rasterizeSvg(f) {
@@ -282,6 +289,7 @@
     $('noUp').checked = st.noUp;
     $('sizeInfo').textContent = orig ? (st.maxSide ? 'Довга сторона кожного фото стане не більшою за ' + st.maxSide + ' px, пропорції лишаються.' : 'Розмір у пікселях не змінюється (лише формат).') : 'Усі картинки будуть ' + st.w + '×' + C.heightFor(st.w, ratioNow()) + ' px; що не вміщується, обрізається кадром, який можна посунути на фото.';
     $('grid').style.setProperty('--th', st.thumb + 'px'); $('thumb').value = st.thumb;
+    if (window.UpUI) window.UpUI.sync();
   }
   $('q').oninput = function () { st.q[st.fmt] = +this.value; syncUI(); save(); refreshAll(); };
   $('maxKB').onchange = function () { st.maxKB = C.clamp(+this.value || 0, 0, 50000); syncUI(); save(); refreshAll(); };
@@ -305,13 +313,16 @@
     async function lane() {
       while (idx < todo.length && !st.stop) {
         var t = todo[idx++], job = jobFor(t), k = keyOf(job);
-        try { var r = await pool.run(t.file, job, t.page); t.res = { key: k, blob: r.blob, over: r.over }; } catch (e) { if (st.stop) return; fail++; }
+        var hk = job.up ? { onProgress: function (f, tx) { t.prog = (tx || 'Апскейл') + ' ' + Math.round(f * 100) + '%'; t.resEl.textContent = t.prog; t.resEl.className = 'res'; }, onStatus: function (tx) { t.prog = tx; t.resEl.textContent = tx; t.resEl.className = 'res'; } } : null;
+        try { var r = await pool.run(t.file, job, t.page, hk); t.res = { key: k, blob: r.blob, over: r.over, used: r.used, note: r.note }; } catch (e) { if (st.stop) return; fail++; t.err = e.message; if (job.up) toast('Помилка апскейлу: ' + e.message); }
+        t.prog = '';
         done++; btn.textContent = 'Стоп ' + done + '/' + todo.length; capText(t); summary();
       }
     }
     var lanes = []; for (var i = 0; i < 6; i++) lanes.push(lane());
     await Promise.all(lanes);
     st.busy = false; btn.textContent = 'Порахувати розміри';
+    st.tiles.forEach(function (t) { t.prog = ''; });
     if (fail) toast('Не вдалося обробити файлів: ' + fail);
     summary();
     return !st.stop && !fail;
@@ -350,7 +361,7 @@
   // Формат версії 1: налаштування + кадри фото за іменем файлу.
   function cfgJson() {
     var o = cfgOnly(); o.app = 'image-converter'; o.v = 1;
-    o.tiles = st.tiles.map(function (t) { return { name: t.name, z: +t.z.toFixed(3), fx: +t.fx.toFixed(3), fy: +t.fy.toFixed(3) }; });
+    o.tiles = st.tiles.map(function (t) { var e = { name: t.name, z: +t.z.toFixed(3), fx: +t.fx.toFixed(3), fy: +t.fy.toFixed(3) }; if (t.upo) e.up = t.upo; return e; });
     return JSON.stringify(o, null, 2);
   }
 
@@ -360,7 +371,8 @@
     if (!o || o.app !== 'image-converter') return toast('Це не файл налаштувань конвертера');
     applyCfg(o);
     (o.tiles || []).forEach(function (c) { if (c && typeof c.name === 'string') st.crops[c.name] = { z: C.clamp(+c.z || 1, 1, 5), fx: C.clamp(+c.fx, 0, 1) || 0.5, fy: C.clamp(+c.fy, 0, 1) || 0.5 }; });
-    st.tiles.forEach(function (t) { var cr = st.crops[t.name]; if (cr) { t.z = cr.z; t.fx = cr.fx; t.fy = cr.fy; } });
+    (o.tiles || []).forEach(function (c) { if (c && typeof c.name === 'string' && c.up && typeof c.up === 'object') st.upo[c.name] = window.UpCore.clean(c.up); });
+    st.tiles.forEach(function (t) { var cr = st.crops[t.name]; if (cr) { t.z = cr.z; t.fx = cr.fx; t.fy = cr.fy; } if (st.upo[t.name]) t.upo = window.UpCore.clean(st.upo[t.name]); });
     if (!avail[st.fmt]) st.fmt = 'jpeg';
     syncUI(); save(); refreshAll(); toast('Налаштування застосовано');
   }
@@ -380,5 +392,7 @@
     syncUI(); refreshAll();
   });
 
+  // апскейл: інтерфейс і налаштування в app-up.js
+  if (window.UpUI) window.UpUI.init({ st: st, C: C, save: save, refreshAll: refreshAll, toast: toast, pool: pool, sel: function () { return st.sel; } });
   syncUI(); summary();
 })();

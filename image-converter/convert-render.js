@@ -26,7 +26,7 @@
   }
 
   // src — ImageBitmap (вже з урахуванням EXIF-повороту); job: {sx,sy,sw,sh,w,h,type,quality,lossy,maxBytes,bg,alpha}; mk(w,h) створює полотно.
-  async function render(src, job, mk) {
+  async function render(src, job, mk, hooks) {
     var cw = job.sw, ch = job.sh, cur = src, sx = job.sx, sy = job.sy, tmp;
     // Велике зменшення робимо кроками вдвічі: так краще збереження дрібних деталей.
     while (cw / 2 > job.w && ch / 2 > job.h) {
@@ -39,8 +39,16 @@
     if (!job.alpha) { ctx.fillStyle = job.bg || '#ffffff'; ctx.fillRect(0, 0, job.w, job.h); }
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(cur, sx, sy, cw, ch, 0, 0, job.w, job.h);
+    var fw = job.w, fh = job.h, used = '', note = '';
+    // Апскейл: збільшення вже готового кадру (прості алгоритми або нейромережі), див. upscale/up-run.js
+    if (job.up && root.ConvertUpscale) {
+      var px = ctx.getImageData(0, 0, job.w, job.h);
+      var res = await root.ConvertUpscale.run({ width: px.width, height: px.height, data: px.data }, job.up, hooks);
+      px = null; c = mk(res.width, res.height); c.getContext('2d').putImageData(new ImageData(res.data, res.width, res.height), 0, 0);
+      fw = res.width; fh = res.height; used = res.info.used + (res.info.backend ? ' · ' + res.info.backend : ''); note = res.info.note || '';
+    }
     var r = await encode(c, job);
-    return { blob: r.blob, over: r.over, w: job.w, h: job.h };
+    return { blob: r.blob, over: r.over, w: fw, h: fh, used: used, note: note };
   }
 
   // Читає файл у ImageBitmap. opts: {page, maxSide}. Повертає {bmp, iw, ih, pages}: iw/ih — справжній розмір сторінки (bmp може бути зменшеним для мініатюри).

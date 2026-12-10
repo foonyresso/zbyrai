@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Конвертер зображень</title>
-<meta name="description" content="Конвертер зображень: пачка фото в WebP, JPEG, PNG, AVIF, JPEG XL, GIF, TIFF, BMP, ICO, TGA, PSD та інші формати, нові пропорції й розмір, ручний зсув кадру, обмеження ваги, завантаження ZIP. Усе локально в браузері, безкоштовно.">
+<meta name="description" content="Конвертер зображень: пачка фото в WebP, JPEG, PNG, AVIF, JPEG XL, GIF, TIFF, BMP, ICO, TGA, PSD та інші формати, нові пропорції й розмір, апскейл (збільшення в 2–8 разів алгоритмами й нейромережами), ручний зсув кадру, обмеження ваги, завантаження ZIP. Усе локально в браузері, безкоштовно.">
 <link rel="canonical" href="https://zbyrai.pages.dev/image-converter/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Zbyrai">
@@ -37,7 +37,7 @@
   <h2>Конвертер зображень</h2>
   <h3>Що це</h3><p>Масовий конвертер картинок. Закидаєш пачку фото, обираєш формат (WebP, JPEG, PNG, AVIF, JPEG XL, GIF, TIFF, BMP, ICO, TGA, PNM, PCX, QOI, DDS, HDR, EXR, PSD), якість, пропорції й розмір у пікселях, і забираєш усе одним ZIP. Усе відбувається у твоєму браузері, фото нікуди не вантажаться.</p>
   <h3>Для чого</h3><p>Стиснути сотні скриншотів у WebP, щоб вони займали у кілька разів менше місця; привести фото до однакового розміру чи пропорції; підібрати вагу під ліміт сайту.</p>
-  <h3>Як користуватися</h3><ol> <li><b>Додай фото</b> кнопкою внизу або перетягни їх на полотно: мініатюри з'являються по одній.</li> <li><b>Іконки зліва:</b> «Формат» (формат, якість, ліміт ваги, імена файлів), «Розмір» (пропорції й пікселі; друга сторона підлаштовується сама), «Фото» (кадр вибраного фото).</li> <li><b>Кадр.</b> Коли пропорція інша за оригінал, у рамці видно лише частину фото. Перетягни фото в рамці, щоб посунути кадр; колесо мишки наближає; подвійний клік скидає кадр.</li> <li><b>«Порахувати розміри»</b> конвертує все й показує, скільки місця заощаджено. <b>«Завантажити ZIP»</b> угорі збирає готові файли в архів.</li> </ol> <p><b>Угорі:</b> «Завантажити вибране» і «Завантажити ZIP», а також копіювання, експорт та імпорт налаштувань у JSON. <b>Формати на вході:</b> усі, що пишуться, а ще HEIC/HEIF, SVG і RAW камер (для RAW береться вбудований JPEG-перегляд, це не повний прояв). Файли з кількома сторінками чи кадрами (TIFF, GIF, APNG, ICO) розкладаються на окремі фото; у налаштуваннях формату їх можна знову зібрати в один файл. <b>Налаштування формату</b> (глибина кольору, стиснення, прозорість тощо) з'являються під вибором формату; великі файли обробляються у фоні без зависання.</p> <p>Метадані (EXIF, геодані) під час конвертації прибираються; поворот за EXIF застосовується до пікселів.</p>
+  <h3>Як користуватися</h3><ol> <li><b>Додай фото</b> кнопкою внизу або перетягни їх на полотно: мініатюри з'являються по одній.</li> <li><b>Іконки зліва:</b> «Формат» (формат, якість, ліміт ваги, імена файлів), «Розмір» (пропорції й пікселі; друга сторона підлаштовується сама), «Фото» (кадр вибраного фото).</li> <li><b>Кадр.</b> Коли пропорція інша за оригінал, у рамці видно лише частину фото. Перетягни фото в рамці, щоб посунути кадр; колесо мишки наближає; подвійний клік скидає кадр.</li> <li><b>Апскейл</b> (іконка «Апскейл»): увімкни, обери кратність (×2…×8 або до довгої сторони), тип картинки (фото, аніме, ілюстрація, піксель-арт) і варіант: прості алгоритми для швидкості, малі нейромережі для великих пачок, важкі для якості. Налаштування можна задати для всієї партії або окремо для вибраного фото; є пресети й шумозаглушення, різкість, прибирання JPEG-артефактів. Усе рахується локально; кнопка «Стоп» зупиняє.</li> <li><b>«Порахувати розміри»</b> конвертує все й показує, скільки місця заощаджено. <b>«Завантажити ZIP»</b> угорі збирає готові файли в архів.</li> </ol> <p><b>Угорі:</b> «Завантажити вибране» і «Завантажити ZIP», а також копіювання, експорт та імпорт налаштувань у JSON. <b>Формати на вході:</b> усі, що пишуться, а ще HEIC/HEIF, SVG і RAW камер (для RAW береться вбудований JPEG-перегляд, це не повний прояв). Файли з кількома сторінками чи кадрами (TIFF, GIF, APNG, ICO) розкладаються на окремі фото; у налаштуваннях формату їх можна знову зібрати в один файл. <b>Налаштування формату</b> (глибина кольору, стиснення, прозорість тощо) з'являються під вибором формату; великі файли обробляються у фоні без зависання.</p> <p>Метадані (EXIF, геодані) під час конвертації прибираються; поворот за EXIF застосовується до пікселів.</p>
 </dialog>
 
 <main class="stage" id="work">
@@ -49,6 +49,7 @@
   <nav class="rail" id="rail" aria-label="Меню">
     <button data-panel="format" title="Формат файлу, якість, обмеження ваги, колір фону, суфікс імені"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 13h6M9 17h4"/></svg><span>Формат</span></button>
     <button data-panel="size" title="Пропорції й розмір у пікселях"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="1.5"/><path d="M7 10v4M17 10v4"/></svg><span>Розмір</span></button>
+    <button data-panel="up" title="Апскейл: збільшити фото в 2–8 разів простими алгоритмами чи нейромережами, під слабкий телефон, ноутбук або потужний ПК"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg><span>Апскейл</span></button>
     <button data-panel="photo" title="Вибране фото: наближення й зсув кадру"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg><span>Фото</span></button>
   </nav>
   <aside class="drawer" id="drawer" data-store="ic_panel" data-default="format" hidden>
@@ -93,6 +94,54 @@
       <div class="chips" id="quick"></div>
       <label class="row" title="Малі фото не розтягуються до більшого розміру (інакше вони стануть розмитими й важчими)"><input type="checkbox" id="noUp" title="Не збільшувати малі фото"> Не збільшувати малі фото</label>
       <p class="hint" id="sizeInfo"></p>
+    </section>
+    <section data-panel="up">
+      <h2>Апскейл</h2>
+      <p class="hint">Збільшує картинки, дорисовуючи деталі: простими алгоритмами або нейромережами. Усе рахується у твоєму браузері, нічого не вантажиться в інтернет (крім файлів важкої моделі один раз).</p>
+      <label class="row" title="Після зміни формату й розміру кожне фото додатково збільшується; вимкнено: картинки лишаються як є"><input type="checkbox" id="upOn" title="Увімкнути апскейл"> Увімкнути апскейл</label>
+      <div class="ctls" id="upBody">
+        <div class="seg" id="upScope" role="group" aria-label="Для чого налаштування">
+          <button type="button" data-scope="all" title="Налаштування діють на всі фото, у яких немає власних">Уся партія</button>
+          <button type="button" data-scope="photo" title="Власні налаштування лише для вибраного фото (клікни по фото на полотні)">Вибране фото</button>
+        </div>
+        <p class="hint" id="upScopeInfo"></p>
+        <button type="button" id="upReset" title="Прибрати власні налаштування цього фото: знову діятимуть налаштування партії" hidden>Скинути до налаштувань партії</button>
+        <label title="Готові набори налаштувань під типові випадки; після вибору значення можна змінити вручну">Пресет
+          <select id="upPreset" title="Готові набори налаштувань"></select></label>
+        <p class="hint" id="upPresetInfo"></p>
+        <h2>Кратність</h2>
+        <div class="chips" id="upScales" title="У скільки разів збільшити кожну сторону"></div>
+        <label title="Помножити розмір на кратність або довести довгу сторону до потрібного числа пікселів (зручно для маленьких картинок)">Режим
+          <select id="upMode" title="Як задається збільшення"><option value="scale">Помножити розмір (×2…×8)</option><option value="side">До довгої сторони, px</option></select></label>
+        <label id="upSideBox" title="Довга сторона результату; менші за неї фото збільшуються з потрібною кратністю, більші не чіпаються">Довга сторона, px
+          <input type="number" id="upSide" min="64" max="16384" step="64" title="Довга сторона результату в пікселях (64–16384)"></label>
+        <p class="hint" id="upSizeInfo"></p>
+        <h2>Стиль і варіант</h2>
+        <label title="Від стилю залежить, яка модель підійде: для фото, аніме чи малюнків потрібні різні">Тип зображення
+          <select id="upContent" title="Стиль зображення; «Авто» вгадує його за кількістю кольорів і різкістю країв"></select></label>
+        <p class="hint" id="upAutoInfo"></p>
+        <div id="upPrioBox"><span class="hint">Пріоритет (для варіанта «Авто»)</span>
+          <div class="seg" id="upPrio" role="group" aria-label="Пріоритет"></div></div>
+        <label title="Алгоритм збільшення: від миттєвих простих до важких нейромереж">Варіант
+          <select id="upVariant" title="Алгоритм збільшення"></select></label>
+        <p class="hint" id="upVarInfo"></p>
+        <h2>Параметри</h2>
+        <label title="Прибирає дрібний шум зображення перед збільшенням; для Real-CUGAN це рівень самої моделі. Сильніше: чистіше, але менше дрібної текстури">Шумозаглушення <span id="upDenoiseV"></span>
+          <input type="range" id="upDenoise" min="0" max="3" step="1" title="Шумозаглушення: 0 вимкнено, 3 найсильніше"></label>
+        <label title="Згладжує блочність і «комарів» навколо контурів у стиснених JPEG, не розмиваючи самі контури">Прибрати JPEG-артефакти <span id="upDeblockV"></span>
+          <input type="range" id="upDeblock" min="0" max="3" step="1" title="Прибирання JPEG-артефактів: 0 вимкнено, 3 найсильніше"></label>
+        <label title="М’яке підвищення різкості за яскравістю після збільшення; забагато дає ореоли навколо контурів">Різкість <span id="upSharpV"></span>
+          <input type="range" id="upSharp" min="0" max="100" step="5" title="Різкість у відсотках"></label>
+        <label id="upStrengthBox" title="100%: повний результат нейромережі. Менше: домішується звичайне збільшення, що зберігає зерно й текстуру оригіналу та прибирає «пластиковий» вигляд">Сила нейромережі, збереження текстур <span id="upStrengthV"></span>
+          <input type="range" id="upStrength" min="0" max="100" step="5" title="Сила нейромережі у відсотках"></label>
+        <label class="row" id="upConsBox" title="Режим Real-CUGAN з мінімальними змінами: колір і м’які мазки зберігаються, контури лише трохи підтягуються"><input type="checkbox" id="upCons" title="Консервативний режим Real-CUGAN"> Консервативний режим (Real-CUGAN)</label>
+        <label id="upEngineBox" title="Чим рахувати нейромережу; «Авто» сама вибере найшвидше й відкотиться на простіше, якщо щось не спрацює">Рушій нейромережі
+          <select id="upEngine" title="Рушій нейромережі"></select></label>
+        <h2>Що обрати</h2>
+        <p class="hint" id="upDevice"></p>
+        <p class="hint" id="upAdvice"></p>
+        <p class="hint">Швидкість: «Lanczos» або «Бікубічний»; для піксель-арту «Найближчий сусід». Якість: нейромережа під стиль (фото: Real-ESRGAN, аніме й малюнки: Real-CUGAN). Велика пачка великих фото: малі нейромережі або Lanczos, ×2. Дуже мала картинка (напр. 60 px) у велику: «До довгої сторони» + нейромережа, вона повторить прохід кілька разів.</p>
+      </div>
     </section>
     <section data-panel="photo">
       <h2>Вибране фото</h2>
@@ -152,8 +201,14 @@
 <script src="./codecs/webpenc.js"></script>
 <script src="./codecs/registry.js"></script>
 <script src="./zip-core.js"></script>
+<script src="./upscale/up-core.js"></script>
+<script src="./upscale/up-resample.js"></script>
+<script src="./upscale/up-nn.js"></script>
+<script src="./upscale/up-run.js"></script>
+<script src="./upscale/up-caps.js"></script>
 <script src="./convert-render.js"></script>
 <script src="./convert-pool.js"></script>
+<script src="./app-up.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>
