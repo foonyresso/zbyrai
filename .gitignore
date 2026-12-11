@@ -9,3 +9,8 @@ lora_cache.json
 sd-remote/worker/lora_cache.json
 sd-remote/worker/worker.lock
 worker.lock
+
+sd-remote/comfyui/hero3d_ui/sd/
+sd-remote/comfyui/hero3d_ui/sd_worker.py
+sd-remote/comfyui/hero3d_ui/worker.json
+*.torchscript

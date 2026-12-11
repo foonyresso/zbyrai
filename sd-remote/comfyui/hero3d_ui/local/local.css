@@ -1,0 +1,6 @@
+.to3d { margin-left: auto; color: var(--gold-hi); text-decoration: none; border: 1px solid var(--gold-line); border-radius: var(--r-sm); padding: 5px 12px; }
+#left select { width: 100%; }
+.hub-back { display: none !important; }
+.pane3d { position: fixed; z-index: 40; background: var(--bg); } .pane3d[hidden] { display: none; }
+.pane3d iframe { width: 100%; height: 100%; border: 0; border-radius: var(--r-sm); background: var(--bg); }
+.to3d { font-size: .85em; opacity: .75; }

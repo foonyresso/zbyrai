@@ -25,7 +25,7 @@
     if (s.ram) row(box, 'Пам’ять (RAM)', gb(s.ram.used) + ' / ' + gb(s.ram.total), bar(s.ram.used / s.ram.total * 100));
     else box.appendChild(el('p', 'hint', 'Для процесора й RAM: у вікні воркера виконай pip install psutil.'));
     box.appendChild(el('h4', null, 'Програми'));
-    row(box, 'Forge', s.forge && s.forge.ok === false ? '🔴 не відповідає' : '🟢 працює'); if (s.forge && s.forge.model) row(box, 'Модель Forge', s.forge.model);
+    var be = (s.forge && s.forge.name) || 'Forge'; row(box, be, s.forge && s.forge.ok === false ? '🔴 не відповідає' : '🟢 працює'); if (s.forge && s.forge.model) row(box, 'Модель ' + be, s.forge.model);   // воркер на ComfyUI передає name: 'ComfyUI'
     var tg = s.tagger; row(box, 'Тегер', !tg || tg.ok === false ? '🔴 розширення не відповідає' : tg.loaded ? '🟢 завантажено: ' + tg.model : '⚪ модель не завантажена');
     row(box, 'Воркер працює', dur(s.up)); row(box, 'Дані оновлено', age + ' с тому');
   }

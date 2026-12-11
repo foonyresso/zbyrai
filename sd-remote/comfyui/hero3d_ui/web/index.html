@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Картинки та 3D</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/3d/static/theme.css">
+<link rel="stylesheet" href="/3d/static/style.css">
+<script>if (new URLSearchParams(location.search).has("embed")) document.documentElement.classList.add("embed");</script>
+</head>
+<body class="has-grain">
+<header class="head">
+  <div class="brand">Картинка в <span>3D</span></div>
+  <a class="btn" href="/sd/index.html">← Генерація картинок</a>
+  <span class="pc" id="state">Перевіряю ComfyUI…</span>
+  <span class="grow"></span>
+  <button type="button" id="btnFree" title="Вивантажити моделі з відеокарти, щоб запустити Forge чи гру">Звільнити відеопам’ять</button>
+  <button type="button" id="btnFolder" title="Відкрити папку з готовими моделями">Папка з моделями</button>
+  <a class="link" href="/" target="_blank" title="Звичайний ComfyUI з нодами">ComfyUI</a>
+</header>
+<p class="warn" id="warn" hidden></p>
+
+<main class="layout" id="tab3d">
+  <section class="side">
+    <label class="drop" id="drop" title="Клацни, перетягни файл або встав з буфера (Ctrl+V)">
+      <input type="file" id="file" accept="image/*" hidden>
+      <img id="preview" alt="" hidden>
+      <span id="dropText"><b>Кинь сюди картинку</b><br>або клацни, або Ctrl+V<br><small>один персонаж, весь зріст, простий фон</small></span>
+    </label>
+
+    <div class="group">
+      <h3>Чим будувати</h3>
+      <div class="chips" id="engine">
+        <button type="button" data-e="trellis" class="on">TRELLIS.2</button>
+        <button type="button" data-e="pixal">Pixal3D</button>
+      </div>
+      <p class="hint" id="engineHint">Одна картинка. Додаткові ракурси не використовуються.</p>
+    </div>
+
+    <div class="group">
+      <h3>Інші ракурси <small>(не обов’язково)</small></h3>
+      <div class="views" id="views">
+        <div data-view="left" data-label="Зліва" title="Лівий бік персонажа: на картинці він дивиться вліво"></div>
+        <div data-view="back" data-label="Ззаду" title="Вид зі спини"></div>
+        <div data-view="right" data-label="Справа" title="Правий бік персонажа: на картинці він дивиться вправо"></div>
+      </div>
+      <p class="hint">Велика картинка вгорі це вид спереду. Додаткові мають бути того самого персонажа, в тій самій позі, весь зріст.</p>
+    </div>
+
+    <label class="check"><input type="checkbox" id="removeBg" checked> Прибрати фон</label>
+    <label class="field">Назва файлу<input type="text" id="name" value="character" maxlength="40"></label>
+
+    <div class="group">
+      <h3>Готові набори</h3>
+      <div class="chips" id="presets">
+        <button type="button" data-p="game" title="Легка модель, швидко крутиться в грі">Для гри</button>
+        <button type="button" data-p="mid" class="on">Середня</button>
+        <button type="button" data-p="max" title="Найбільше деталей, великий файл">Максимум</button>
+      </div>
+    </div>
+
+    <div class="group">
+      <h3>Модель</h3>
+      <div data-s="faces"></div>
+      <div data-s="texture"></div>
+      <div data-s="detail"></div>
+      <div data-s="smooth"></div>
+    </div>
+
+    <details class="group">
+      <summary>Тонкі налаштування</summary>
+      <div class="seed">
+        <label class="field">Зерно (інше число дає інший варіант)<input type="number" id="seed" min="0" value="42"></label>
+        <button type="button" id="dice" title="Випадкове зерно">🎲</button>
+      </div>
+      <label class="check"><input type="checkbox" id="randomSeed"> Нове зерно щоразу</label>
+      <div data-s="guide"></div>
+      <div data-s="stepsShape"></div>
+      <div data-s="stepsTex"></div>
+      <div data-s="structure"></div>
+      <div data-s="padding"></div>
+      <div data-s="remesh"></div>
+      <button type="button" id="reset">Повернути як було</button>
+    </details>
+
+    <div class="run">
+      <button type="button" class="btn-main" id="go" disabled>Зробити 3D</button>
+      <button type="button" id="stop" hidden>Стоп</button>
+      <div class="bar" id="bar" hidden><i id="fill"></i></div>
+      <p id="status"></p>
+    </div>
+  </section>
+
+  <section class="stage">
+    <div class="view" id="view">
+      <canvas id="gl"></canvas>
+      <canvas id="overlay" hidden></canvas>
+      <p class="badge" id="badge" hidden></p>
+      <p class="empty" id="empty">Тут з’явиться 3D-модель.<br>Можна також перетягнути сюди будь-який файл .glb.</p>
+    </div>
+    <div class="tools">
+      <div class="chips" id="modes">
+        <button type="button" data-m="0" class="on">Кольори</button>
+        <button type="button" data-m="1">Зі світлом</button>
+        <button type="button" data-m="2" title="Сіра модель: видно дефекти форми">Форма</button>
+        <button type="button" data-m="3" title="Видно кількість трикутників">Сітка</button>
+      </div>
+      <div class="chips" id="angles">
+        <button type="button" data-a="0">Спереду</button>
+        <button type="button" data-a="90">Збоку</button>
+        <button type="button" data-a="180">Ззаду</button>
+        <button type="button" data-a="face">Обличчя</button>
+      </div>
+      <label class="check"><input type="checkbox" id="spin"> Крутити</label>
+      <label class="mini">Яскравість<input type="range" id="bright" min="0.5" max="2" step="0.05" value="1"></label>
+      <button type="button" id="shot">Знімок</button>
+      <button type="button" id="faceStart" disabled title="Перенести обличчя з картинки на текстуру моделі">Обличчя з картинки</button>
+      <button type="button" id="blender" hidden title="Відкрити цю модель у новому вікні Blender">Відкрити в Blender</button>
+      <a class="btn" id="download" hidden download>Скачати .glb</a>
+      <span class="info" id="info"></span>
+    </div>
+    <div class="group face" id="facePanel" hidden>
+      <div id="faceAlign">
+        <p>Перетягуй обличчя мишкою, коліщатком міняй розмір. Сумісти очі з очима.</p>
+        <div class="face-sliders">
+          <label>Розмір<input type="range" id="fSize" min="0.05" max="1.5" step="0.005"></label>
+          <label>Ширина<input type="range" id="fWide" min="0.7" max="1.4" step="0.005"></label>
+          <label>Поворот<input type="range" id="fTurn" min="-25" max="25" step="0.5"></label>
+          <label>М’який край<input type="range" id="fSoft" min="0.02" max="0.6" step="0.01"></label>
+          <label>Прозорість (лише для суміщення)<input type="range" id="fSee" min="0.15" max="1" step="0.05"></label>
+        </div>
+        <div class="chips"><button type="button" class="on" id="faceApply">Застосувати</button><button type="button" id="faceCancel">Скасувати</button></div>
+      </div>
+      <div id="faceDone" hidden>
+        <p>Покрути модель і перевір. Зберігається новий файл, старий лишається.</p>
+        <div class="chips"><button type="button" class="on" id="faceSave">Зберегти як нову модель</button><button type="button" id="faceRedo">Підправити ще</button><button type="button" id="faceDrop">Скасувати</button></div>
+      </div>
+    </div>
+    <div class="history">
+      <h3>Готові моделі</h3>
+      <div class="list" id="list"></div>
+    </div>
+  </section>
+</main>
+<dialog id="pickDialog">
+  <h3>Обведи обличчя на картинці</h3>
+  <p>Протягни мишкою прямокутник: від чола до підборіддя, від скроні до скроні.</p>
+  <canvas id="pick"></canvas>
+  <div class="chips">
+    <button type="button" class="on" id="pickOk" disabled>Далі</button>
+    <label class="btn">Інша картинка<input type="file" id="pickFile" accept="image/*" hidden></label>
+    <button type="button" id="pickCancel">Скасувати</button>
+  </div>
+</dialog>
+<script src="/3d/static/viewer.js"></script>
+<script src="/3d/static/app.js"></script>
+<script src="/3d/static/face.js"></script>
+</body>
+</html>
