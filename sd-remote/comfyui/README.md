@@ -13,6 +13,7 @@
 2. Вручну: `Packages\ComfyUI\venv\Scripts\python.exe sd-remote\comfyui\install.py Packages\ComfyUI`, потім запусти ComfyUI. Консоль друкує адреси `/sd` і `/3d`.
 3. `install.py` бере `site` і `token` зі старого `Packages\forge-neo\worker.json` (лише їх), якщо в вузла ще нема свого `worker.json`. **Вимкни старий воркер Forge**: два воркери з одним токеном не потрібні.
 4. Виправлення облич потребує `face_yolov8n.torchscript` у `custom_nodes\hero3d_ui`. Зроби його один раз: `venv Forge\Scripts\python.exe sd-remote\comfyui\make_face_model.py Models\AfterDetailer\face_yolov8n.pt Packages\ComfyUI\custom_nodes\hero3d_ui` (потрібен `ultralytics`).
+5. Pixal3D (3D з кількох ракурсів) потребує `pixal3d_multiview_int8_convrot.safetensors` (5,6 ГБ): https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/diffusion_models/pixal3d_multiview_int8_convrot.safetensors. Поклади в `Matrix\Data\Models\DiffusionModels` (можна в підпапку `trellis2`), потім натисни R у ComfyUI. Сторінка шукає файл за назвою в будь-якій підпапці.
 
 ## Чого немає порівняно з Forge
 - Пошук Ідей за словами потребує ключа Civitai (`civitai_key` у `worker.json`); картки моделей і галереї працюють без нього.
