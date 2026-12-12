@@ -13,6 +13,9 @@ const SLIDERS = {
   structure: { label: "Основа форми", values: [32, 64], def: 32, hint: "64 краще для тонких деталей, але важче." },
   padding: { label: "Відступ навколо персонажа", min: 1, max: 1.4, step: 0.05, def: 1.1 },
   remesh: { label: "Точність перебудови сітки", values: [512, 768, 1024], def: 768 },
+  rStrength: { label: "Сила доробки", values: [1, 2, 3], def: 2, fmt: v => ["лише дрібні деталі", "помірно", "сильно"][v - 1],
+    hint: "Це не денойз: Direct3D-V3 перебудовує форму етапами 512, 1024, 1536. Слабка: один етап, форма майже та сама. Сильна: усі етапи, форма міняється найбільше." },
+  rDetail: { label: "Деталізація доробки", values: [1024, 1536], def: 1024, hint: "1536 дає більше деталей, але довше й потребує більше пам’яті відеокарти (для 10 ГБ почни з 1024).", fmt: v => v + " px" },
 };
 const PRESETS = {
   game: { faces: 40000, texture: 2048 },
@@ -23,6 +26,7 @@ const STAGES = {
   192: "Прибираю фон", 299: "Роздивляюсь картинку", 3: "Накидаю основу форми", 119: "Накидаю основу форми",
   18: "Ліплю форму", 23: "Уточнюю деталі форми", 92: "Збираю поверхню", 12: "Розфарбовую", 93: "Збираю кольори",
   241: "Перебудовую сітку", 186: "Зменшую кількість трикутників", 196: "Розгортаю під текстуру",
+  ...Refine.STAGES,
   901: "Готую заготовку", 905: "Прибираю внутрішній шар", 903: "Готую сіру форму", 147: "Наношу текстуру", 224: "Рахую рельєф", 233: "Рахую тіні", 322: "Зберігаю файл",
 };
 
@@ -70,14 +74,14 @@ function restore() {
 function status(text, bad) { $("status").textContent = text; $("status").classList.toggle("bad", !!bad); }
 
 /* ---------- картинка ---------- */
-let picture = null, running = null;
+let picture = null, running = null, refinable = false, currentModel = null;
 function setPicture(file) {
   if (!file || !file.type.startsWith("image/")) return;
   picture = file;
   $("preview").src = URL.createObjectURL(file);
   $("preview").hidden = false;
   $("dropText").hidden = true;
-  $("go").disabled = !!running;
+  syncButtons();
   const base = file.name.replace(/\.[^.]+$/, "").replace(/[^\p{L}\p{N}_-]+/gu, "_").slice(0, 40);
   if (base && base !== "image") $("name").value = base;
   status("Картинка готова. Тисни «Зробити 3D».");
@@ -213,21 +217,29 @@ function post(url, body) {
   return json(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 }
 
+function syncButtons() {
+  $("go").disabled = !picture || !!running;
+  $("refine").disabled = !!running || !refinable;
+}
+async function askForge() {
+  // сторінка оновилась, а ComfyUI ще не перезапущений: 3D має працювати й без вкладки генерації
+  const forge = await json("/3d/api/gen/forge").catch(() => ({ up: false }));
+  if (forge.up && confirm([
+    "Forge займає багато пам’яті, і разом із ним 3D може впасти.",
+    forge.busy ? "УВАГА: Forge зараз щось генерує (можливо, для сайту)." : "",
+    "Закрити Forge? (OK: закрити, Скасувати: робити 3D разом із ним)",
+  ].join(" "))) {
+    status("Закриваю Forge…");
+    await json("/3d/api/gen/close-forge", { method: "POST", headers: { "X-Hero3D": "1" } });
+  }
+}
+
 async function generate() {
   if (!picture || running) return;
-  running = { id: null, done: 0, total: 1 };
-  $("go").disabled = true; $("stop").hidden = false; $("bar").hidden = false; $("fill").style.width = "2%";
+  running = { id: null, done: 0, total: 1, picture };
+  syncButtons(); $("stop").hidden = false; $("bar").hidden = false; $("fill").style.width = "2%";
   try {
-    // сторінка оновилась, а ComfyUI ще не перезапущений: 3D має працювати й без вкладки генерації
-    const forge = await json("/3d/api/gen/forge").catch(() => ({ up: false }));
-    if (forge.up && confirm([
-      "Forge займає багато пам’яті, і разом із ним 3D може впасти.",
-      forge.busy ? "УВАГА: Forge зараз щось генерує (можливо, для сайту)." : "",
-      "Закрити Forge? (OK: закрити, Скасувати: робити 3D разом із ним)",
-    ].join(" "))) {
-      status("Закриваю Forge…");
-      await json("/3d/api/gen/close-forge", { method: "POST", headers: { "X-Hero3D": "1" } });
-    }
+    await askForge();
     status("Відправляю картинку…");
     const uploaded = await upload(picture);
     const wf = await json("/3d/static/workflow_api.json");
@@ -290,13 +302,22 @@ async function poll() {
         const secs = Math.round((Date.now() - job.started) / 1000);
         finish(`Готово за ${secs} с.`);
         const list = await refreshList();
-        const saved = item.outputs?.[322]?.["3d"]?.[0]?.filename;
+        const refined = job.kind === "refine";
+        const saved = item.outputs?.[refined ? Refine.NODES.save : 322]?.["3d"]?.[0]?.filename;
         const model = list.find(m => m.name === saved) || list[0];
-        if (model) openModel(model);
+        if (model) {
+          // картинка лишається поруч із моделлю: з нею модель можна доробити пізніше
+          if (job.picture && !refined) await saveSource(model.name, job.picture).catch(e => console.warn(e));
+          if (job.sourceBlob) await saveSource(model.name, job.sourceBlob).catch(e => console.warn(e));
+          await openModel(model);
+          if (refined) { viewer.view.mode = 2; pick($("modes"), $("modes").children[2]); }
+        }
       } else {
         const err = item.status?.messages?.find(m => m[0] === "execution_error")?.[1]?.exception_message;
         if (!err) finish("Зупинено.");
-        else if (/on device|CUDA/i.test(err)) finish("Не вистачило пам’яті відеокарти. Зменш «Деталізацію форми» (1536 або менше) і спробуй ще раз.", true);
+        else if (/on device|CUDA|out of memory/i.test(err)) finish(job.kind === "refine"
+          ? "Не вистачило пам’яті відеокарти. Постав «Деталізацію доробки» 1024, закрий інші програми з відеокартою і спробуй ще раз."
+          : "Не вистачило пам’яті відеокарти. Зменш «Деталізацію форми» (1536 або менше) і спробуй ще раз.", true);
         else if (/memory|alloc/i.test(err)) finish("Не вистачило оперативної пам’яті. Закрий важкі програми (Blender, Photoshop, ігри) і спробуй ще раз.", true);
         else finish("Помилка: " + err.slice(0, 300), true);
       }
@@ -342,7 +363,7 @@ function endStages(job) {
 function finish(text, bad) {
   endStages(running);
   running = null;
-  $("go").disabled = !picture; $("stop").hidden = true; $("bar").hidden = true;
+  syncButtons(); $("stop").hidden = true; $("bar").hidden = true;
   status(text, bad);
 }
 
@@ -365,6 +386,57 @@ function listen() {
   ws.onclose = () => setTimeout(listen, 3000);
 }
 
+/* ---------- доробка готової моделі (Direct3D-V3) ---------- */
+const INSTALL_REFINE = "Встанови: запусти Запуск_SD_і_3D.bat і відповідай Y на питання про Direct3D-V3 (близько 12 ГБ) " +
+  "або виконай install.py <папка ComfyUI> --refine. Потім перезапусти ComfyUI.";
+async function saveSource(name, blob) {
+  await json("/3d/api/source?name=" + encodeURIComponent(name), { method: "POST", headers: { "X-Hero3D": "1", "Content-Type": "application/octet-stream" }, body: blob });
+}
+async function refine() {
+  if (running || !refinable || !currentModel) return;
+  const model = currentModel;
+  running = { id: null, done: 0, total: 1, kind: "refine" };
+  syncButtons(); $("stop").hidden = false; $("bar").hidden = false; $("fill").style.width = "2%";
+  try {
+    status("Перевіряю Direct3D-V3…");
+    const info = await json("/3d/api/refine/info?name=" + encodeURIComponent(model.name));
+    if (info.problems.length) throw new Error("для доробки " + info.problems.join(", ") + ". " + INSTALL_REFINE);
+    for (const cls of ["Direct3DMeshPathClean", "Direct3DRefineFileClean", "Hero3DLoadMesh", "DecimateMesh", "SaveGLB"]) {
+      if (!(await json("/object_info/" + cls))[cls]) throw new Error("ComfyUI ще не бачить вузол " + cls + ". Перезапусти ComfyUI (закрий вікно з ним і запусти Запуск_SD_і_3D.bat). Якщо це Direct3D-V3, спершу встанови: " + INSTALL_REFINE);
+    }
+    const bgList = (await json("/object_info/LoadBackgroundRemovalModel")).LoadBackgroundRemovalModel.input.required.bg_removal_name[0];
+    const bgModel = bgList.find(n => n.split(/[\\/]/).pop().toLowerCase() === "birefnet.safetensors");
+    if (!bgModel) throw new Error("нема birefnet.safetensors (прибирання фону). Скачай його з " + HF + "TRELLIS.2 (папка background_removal) у Matrix\\Models\\BackgroundRemoval і натисни R у ComfyUI.");
+
+    let source = null;
+    if (info.src) {
+      const r = await fetch(`/view?filename=${encodeURIComponent(model.name.replace(/\.glb$/i, ".src." + info.src))}&subfolder=3d&type=output`);
+      if (r.ok) source = await r.blob();
+    }
+    if (!source && picture) source = picture;
+    if (!source) throw new Error("нема картинки, з якої зроблено цю модель. Кинь її в ліву рамку і спробуй ще раз.");
+    await askForge();
+    status("Відправляю картинку…");
+    const uploaded = await upload(source instanceof File ? source : new File([source], "source." + (info.src || "png"), { type: source.type || "image/png" }));
+    if ($("randomSeed").checked) $("seed").value = Math.floor(Math.random() * 1e9);
+    const wf = Refine.graph({
+      image: uploaded, bgModel, meshPath: info.path, strength: controls.rStrength.get(), resolution: controls.rDetail.get(),
+      faces: controls.faces.get(), seed: Math.max(0, Math.floor(+$("seed").value || 0)), name: model.name,
+      run: Math.random().toString(36).slice(2, 10),
+    });
+    save();
+    running.total = Object.keys(wf).length;
+    running.sourceBlob = source;   // картинка лишається й поруч із новою моделлю
+    const res = await post("/prompt", { prompt: wf, client_id: clientId });
+    running.id = res.prompt_id;
+    running.started = Date.now();
+    status("У черзі…");
+    poll();
+  } catch (e) {
+    finish("Не вийшло доробити: " + e.message, true);
+  }
+}
+
 /* ---------- перегляд ---------- */
 const viewer = createViewer($("gl"));
 let currentUrl = null, currentName = "model";
@@ -379,7 +451,8 @@ async function showBuffer(buffer, label, bytes) {
 }
 async function openModel(m) {
   if (!viewer) return;
-  currentName = m.name;
+  currentName = m.name; currentModel = m; refinable = true; syncButtons();
+  $("refineHint").textContent = m.src ? "Картинка моделі збережена, візьму її." : "Картинки цієї моделі нема: кинь у ліву рамку ту, з якої її зроблено.";
   $("blender").hidden = false;
   currentUrl = `/view?filename=${encodeURIComponent(m.name)}&subfolder=3d&type=output`;
   $("download").href = currentUrl; $("download").download = m.name; $("download").hidden = false;
@@ -408,7 +481,8 @@ async function openLocal(file) {
   if (!/\.glb$/i.test(file.name)) { setPicture(file); return; }
   try {
     $("download").hidden = $("blender").hidden = true;
-    currentName = file.name;
+    currentName = file.name; currentModel = null; refinable = false; syncButtons();
+    $("refineHint").textContent = "Доробляти можна лише готову модель зі списку внизу.";
     await showBuffer(await file.arrayBuffer(), file.name, file.size);
   } catch (e) { $("info").textContent = e.message; }
 }
@@ -466,6 +540,7 @@ $("reset").onclick = () => {
   $("seed").value = 42; $("randomSeed").checked = false; markPreset(); save();
 };
 $("go").onclick = generate;
+$("refine").onclick = refine;
 $("stop").onclick = async () => {
   if (!running?.id) return;
   const id = running.id;
