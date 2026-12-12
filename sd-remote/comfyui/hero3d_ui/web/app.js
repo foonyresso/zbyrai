@@ -130,30 +130,65 @@ async function upload(file) {
   const up = await json("/upload/image", { method: "POST", body: form });
   return (up.subfolder ? up.subfolder + "/" : "") + up.name;
 }
-const PIXAL_URL = "https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/diffusion_models/pixal3d_multiview_int8_convrot.safetensors";
+const HF = "https://huggingface.co/Comfy-Org/";
+const MODELS = {
+  trellis: { file: "trellis_2_int8_convrot.safetensors", alt: ["trellis_2_bf16.safetensors"], size: "5,3 ГБ",
+    url: HF + "TRELLIS.2/resolve/main/diffusion_models/trellis_2_int8_convrot.safetensors", dir: "DiffusionModels\\trellis2" },
+  pixal: { file: "pixal3d_multiview_int8_convrot.safetensors", alt: ["pixal3d_multiview_bf16.safetensors"], size: "5,6 ГБ",
+    url: HF + "Pixal3D/resolve/main/diffusion_models/pixal3d_multiview_int8_convrot.safetensors", dir: "DiffusionModels\\trellis2" },
+};
 // Файл може лежати в корені diffusion_models, у trellis2 чи в іншій підпапці, тому шукаємо за назвою файла
-function findPixalModel(list, current) {
+function findModel(list, current, wanted, pattern) {
   const base = name => name.split(/[\\/]/).pop().toLowerCase();
   const slash = current.includes("/") ? "/" : "\\";
   const folder = current.includes(slash) ? current.slice(0, current.lastIndexOf(slash) + 1) : "";
-  const wanted = ["pixal3d_multiview_int8_convrot.safetensors", "pixal3d_multiview_bf16.safetensors"];
   for (const file of wanted) {
     const same = list.find(n => n === folder + file);
     if (same) return same;
     const any = list.find(n => base(n) === file);
     if (any) return any;
   }
-  return list.find(n => /pixal3d.*multi.*view/i.test(base(n)) || /multiview.*pixal/i.test(base(n))) || null;
+  return pattern ? list.find(n => pattern.test(base(n))) || null : null;
+}
+const findPixalModel = (list, current) => findModel(list, current, [MODELS.pixal.file, ...MODELS.pixal.alt],
+  /pixal3d.*multi.*view|multiview.*pixal/i);
+function missingModel(kind, label) {
+  const m = MODELS[kind];
+  return new Error([
+    "нема моделі " + label + ".",
+    "Завантаж " + m.file + " (" + m.size + ") за посиланням " + m.url,
+    "і поклади в папку ComfyUI\\models\\diffusion_models (можна в trellis2\\). Для Stability Matrix це Matrix\\Models\\" + m.dir + ".",
+    "Потім онови список моделей у ComfyUI (клавіша R) або перезапусти його.",
+  ].join(" "));
+}
+// Перевірка до запуску: ComfyUI віддає список файлів, тож замість незрозумілої помилки валідації кажемо, що саме докачати
+async function checkTrellis(wf) {
+  if (!(await json("/object_info/Trellis2ShapeStage")).Trellis2ShapeStage)
+    throw new Error("у цьому ComfyUI нема вузлів TRELLIS.2 (вони вбудовані з версії 0.34). Онови ComfyUI в Stability Matrix.");
+  const list = (await json("/object_info/UNETLoader")).UNETLoader.input.required.unet_name[0];
+  if (engine === "trellis") {
+    const m = MODELS.trellis;
+    const model = findModel(list, wf[40].inputs.unet_name, [m.file, ...m.alt], /trellis.?2.*(int8|bf16)/i);
+    if (!model) throw missingModel("trellis", "TRELLIS.2");
+    wf[40].inputs.unet_name = model;
+  }
+  const others = [
+    ["VAELoader", "vae_name", "trellis_2_shape_vae_bf16.safetensors"],
+    ["VAELoader", "vae_name", "trellis_2_texture_vae_bf16.safetensors"],
+    ["CLIPVisionLoader", "clip_name", "dino_v3_L_naf_fp32.safetensors"],
+    ["LoadBackgroundRemovalModel", "bg_removal_name", "birefnet.safetensors"],
+  ];
+  const lost = [];
+  for (const [cls, field, file] of others) {
+    const have = (await json("/object_info/" + cls).catch(() => null))?.[cls]?.input?.required?.[field]?.[0];
+    if (Array.isArray(have) && !have.includes(file)) lost.push(file);
+  }
+  if (lost.length) throw new Error("нема файлів: " + lost.join(", ") + ". Їх бере Comfy-Org/TRELLIS.2 на huggingface.co (" + HF + "TRELLIS.2). Поклади їх у відповідні папки моделей і натисни R у ComfyUI.");
 }
 async function useViews(wf) {
   const list = (await json("/object_info/UNETLoader")).UNETLoader.input.required.unet_name[0];
   const model = findPixalModel(list, wf[40].inputs.unet_name);
-  if (!model) throw new Error([
-    "нема моделі для кількох ракурсів.",
-    "Завантаж pixal3d_multiview_int8_convrot.safetensors (5,6 ГБ) за посиланням " + PIXAL_URL,
-    "і поклади в папку ComfyUI\\models\\diffusion_models (можна в trellis2\\). Для Stability Matrix це Matrix\\Data\\Models\\DiffusionModels.",
-    "Потім онови список моделей у ComfyUI (клавіша R) або перезапусти його.",
-  ].join(" "));
+  if (!model) throw missingModel("pixal", "для кількох ракурсів");
   wf[40].inputs.unet_name = model;
   const inputs = { clip_vision_model: ["15", 0], fov: 20, front: ["302", 0] };
   let node = 960;
@@ -216,6 +251,7 @@ async function generate() {
     set(322, { filename_prefix: "3d/" + name });
     save();
 
+    await checkTrellis(wf);
     if (engine === "pixal") await useViews(wf);
 
     // прибираємо внутрішній шар після перебудови сітки («модель у моделі»); вузол з'являється після перезапуску ComfyUI

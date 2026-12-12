@@ -64,6 +64,48 @@ class Install(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_models_found_in_any_subfolder_and_missing_reported(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            comfy = os.path.join(tmp, "Packages", "ComfyUI"); os.makedirs(os.path.join(comfy, "custom_nodes"))
+            models = os.path.join(tmp, "Models")
+            for rel in ("DiffusionModels/x/TRELLIS_2_int8_convrot.safetensors", "VAE/trellis_2_shape_vae_bf16.safetensors"):
+                os.makedirs(os.path.dirname(os.path.join(models, rel)), exist_ok=True)
+                open(os.path.join(models, rel), "w").close()
+            lost = [m[0] for m in install.missing_models(comfy)]
+            self.assertNotIn("trellis_2_int8_convrot.safetensors", lost)   # регістр і підпапка не важливі
+            self.assertNotIn("trellis_2_shape_vae_bf16.safetensors", lost)
+            self.assertIn("trellis_2_texture_vae_bf16.safetensors", lost)
+            self.assertIn("birefnet.safetensors", lost)
+            self.assertTrue(install.target_path(comfy, install.MODELS[0]).startswith(models))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_download_resumes_partial_file(self):
+        import http.server, threading
+        data = bytes(range(256)) * 4000
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                start = int((self.headers.get("Range") or "bytes=0-").split("=")[1].split("-")[0])
+                self.send_response(206 if start else 200)
+                self.send_header("Content-Length", str(len(data) - start)); self.end_headers()
+                self.wfile.write(data[start:])
+            def log_message(self, *a): pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        tmp = tempfile.mkdtemp()
+        try:
+            dest = os.path.join(tmp, "a", "m.safetensors")
+            os.makedirs(os.path.dirname(dest))
+            with open(dest + ".part", "wb") as f: f.write(data[:5000])
+            install.download("http://127.0.0.1:%d/m" % server.server_port, dest)
+            with open(dest, "rb") as f: self.assertEqual(f.read(), data)
+            self.assertFalse(os.path.exists(dest + ".part"))
+        finally:
+            server.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

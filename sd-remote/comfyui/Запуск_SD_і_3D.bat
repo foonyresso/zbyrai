@@ -1,5 +1,5 @@
 @echo off
-rem SD + 3D on ComfyUI, no Forge. Updates itself from GitHub, starts ComfyUI, opens the page. bat-version 1
+rem SD + 3D on ComfyUI, no Forge. Updates itself from GitHub, starts ComfyUI, opens the page. bat-version 2
 title SD + 3D (ComfyUI)
 set "ROOT=%~dp0"
 set "COMFY=%ROOT%Packages\ComfyUI"
@@ -28,6 +28,15 @@ if exist "%GIT%" (
     "%GIT%" clone -q --depth 1 https://github.com/foonyresso/zbyrai.git "%REPO%"
   )
   if exist "%REPO%\sd-remote\comfyui\install.py" "%COMFY%\venv\Scripts\python.exe" "%REPO%\sd-remote\comfyui\install.py" "%COMFY%"
+)
+
+rem 3D needs TRELLIS.2 model files (the nodes are built into ComfyUI). Offer to download the missing ones.
+if exist "%REPO%\sd-remote\comfyui\install.py" (
+  "%COMFY%\venv\Scripts\python.exe" "%REPO%\sd-remote\comfyui\install.py" "%COMFY%" --models >nul
+  if errorlevel 2 (
+    choice /c YN /t 20 /d N /m "Download the missing 3D models now (about 6 GB)? Default N after 20 s"
+    if not errorlevel 2 "%COMFY%\venv\Scripts\python.exe" "%REPO%\sd-remote\comfyui\install.py" "%COMFY%" --download
+  )
 )
 
 echo Starting ComfyUI. The browser opens by itself. Close this window to stop.
