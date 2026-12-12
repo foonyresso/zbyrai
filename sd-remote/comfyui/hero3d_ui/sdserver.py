@@ -16,7 +16,7 @@ import folder_paths
 from comfy.cli_args import args
 from server import PromptServer
 
-from . import sd_worker, sdengine
+from . import forgesave, sd_worker, sdengine
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SITE = os.path.join(HERE, "sd")
@@ -180,7 +180,14 @@ async def run_image(job_id, job, src_bytes=None):
         if p.get("kind") == "facefix":
             raise RuntimeError("Обличчя на картинці не знайдено.")
         note = "\nADetailer: обличчя не знайдено."
-    return name, {"seed": p["seed"], "infotext": info + note, "saved": os.path.join(data_dir(), name),
+    saved = os.path.join(data_dir(), name)
+    root = forgesave.images_root(sd_worker.cfg.get("images_dir"), folder_paths.get_output_directory(), folder_paths.base_path)
+    if root and sd_worker.cfg.get("forge_save", True):   # копія в Images\Text2Img або Img2Img, як раніше в Forge
+        try:
+            saved = await asyncio.to_thread(forgesave.save, saved, root, p.get("kind"), p["seed"], info + note)
+        except Exception as e:
+            print(f"[hero3d] не вдалося зберегти копію в {root}: {e}", flush=True)
+    return name, {"seed": p["seed"], "infotext": info + note, "saved": saved,
                   "request": dict(p, mask="<маска>") if "mask" in p else p}
 
 
