@@ -20,6 +20,9 @@
    - Для кількох ракурсів (Pixal3D) ще `pixal3d_multiview_int8_convrot.safetensors` (5,6 ГБ): https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/diffusion_models/pixal3d_multiview_int8_convrot.safetensors, туди ж, у `DiffusionModels\3D`.
    Після копіювання натисни R у ComfyUI. Сторінка шукає файл за назвою в будь-якій підпапці, а якщо чогось нема, пише, що докачати.
 
+## Куди зберігаються картинки
+Як у Forge: копія кожної картинки лягає в `Matrix\Images\Text2Img\РРРР-ММ-ДД\00000-сід.png` (генерація) або `Matrix\Images\Img2Img\РРРР-ММ-ДД\...` (перемалювання й виправлення обличчя). Номер на 1 більший за найбільший у папці дати, у PNG є метадані `parameters` (читає PNG Info). Сітки (`Text2ImgGrids`) сайт не робить, тож ця папка не змінюється. Наявні файли не чіпаються. Папку `Images` знаходить сам (батько `Text2Img`, куди ComfyUI кладе output, або `Matrix\Images`); свою задай `"images_dir"` у `worker.json`, вимкни `"forge_save": false`. Службові файли сторінки лишаються в `output\gen`.
+
 ## Чого немає порівняно з Forge
 - Пошук Ідей за словами потребує ключа Civitai (`civitai_key` у `worker.json`); картки моделей і галереї працюють без нього.
 - Самооновлення воркера не потрібне: код оновлює `Запуск_SD_і_3D.bat` через `git pull`.
@@ -30,4 +33,4 @@
 - `sd-remote/comfyui/test/e2e_site.py`: наскрізна перевірка з імітацією сайту на справжньому ComfyUI (інструкція у файлі).
 
 ## Файли
-`hero3d_ui/`: вузол (`sdserver.py` API сторінки, `remote.py` задачі з сайту, `sdengine.py` граф ComfyUI, `sdnodes.py` і `sdface.py` перемалювання й обличчя, `web/` сторінка 3D, `local/` відмінності сторінки від сайту, `sync_site.py`). `install.py`, `make_face_model.py`, `Запуск_SD_і_3D.bat`.
+`hero3d_ui/`: вузол (`sdserver.py` API сторінки, `remote.py` задачі з сайту, `sdengine.py` граф ComfyUI, `forgesave.py` копія в Images як у Forge, `sdnodes.py` і `sdface.py` перемалювання й обличчя, `web/` сторінка 3D, `local/` відмінності сторінки від сайту, `sync_site.py`). `install.py`, `make_face_model.py`, `Запуск_SD_і_3D.bat`.
