@@ -13,7 +13,12 @@
 2. Вручну: `Packages\ComfyUI\venv\Scripts\python.exe sd-remote\comfyui\install.py Packages\ComfyUI`, потім запусти ComfyUI. Консоль друкує адреси `/sd` і `/3d`.
 3. `install.py` бере `site` і `token` зі старого `Packages\forge-neo\worker.json` (лише їх), якщо в вузла ще нема свого `worker.json`. **Вимкни старий воркер Forge**: два воркери з одним токеном не потрібні.
 4. Виправлення облич потребує `face_yolov8n.torchscript` у `custom_nodes\hero3d_ui`. Зроби його один раз: `venv Forge\Scripts\python.exe sd-remote\comfyui\make_face_model.py Models\AfterDetailer\face_yolov8n.pt Packages\ComfyUI\custom_nodes\hero3d_ui` (потрібен `ultralytics`).
-5. Pixal3D (3D з кількох ракурсів) потребує `pixal3d_multiview_int8_convrot.safetensors` (5,6 ГБ): https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/diffusion_models/pixal3d_multiview_int8_convrot.safetensors. Поклади в `Matrix\Data\Models\DiffusionModels` (можна в підпапку `trellis2`), потім натисни R у ComfyUI. Сторінка шукає файл за назвою в будь-якій підпапці.
+5. **Моделі 3D.** Вузли TRELLIS.2 і Pixal3D вбудовані в ComfyUI з версії 0.34, окремі custom nodes не потрібні (старіший ComfyUI онови в Stability Matrix). Потрібні лише файли. `Запуск_SD_і_3D.bat` і `install.py` перевіряють їх і пропонують докачати відсутні (`install.py <ComfyUI> --download`, продовжує обірване). Вручну:
+   - `trellis_2_int8_convrot.safetensors` (5,3 ГБ): https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/main/diffusion_models/trellis_2_int8_convrot.safetensors. Поклади в `Matrix\Models\DiffusionModels\trellis2`.
+   - `trellis_2_shape_vae_bf16.safetensors` і `trellis_2_texture_vae_bf16.safetensors`: https://huggingface.co/Comfy-Org/TRELLIS.2/tree/main/vae. Поклади в `Matrix\Models\VAE`.
+   - `dino_v3_L_naf_fp32.safetensors` у `Matrix\Models\ClipVision` і `birefnet.safetensors` у `Matrix\Models\BackgroundRemoval`.
+   - Для кількох ракурсів (Pixal3D) ще `pixal3d_multiview_int8_convrot.safetensors` (5,6 ГБ): https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/diffusion_models/pixal3d_multiview_int8_convrot.safetensors, туди ж, у `DiffusionModels\trellis2`.
+   Після копіювання натисни R у ComfyUI. Сторінка шукає файл за назвою в будь-якій підпапці, а якщо чогось нема, пише, що докачати.
 
 ## Чого немає порівняно з Forge
 - Пошук Ідей за словами потребує ключа Civitai (`civitai_key` у `worker.json`); картки моделей і галереї працюють без нього.
