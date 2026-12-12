@@ -133,11 +133,11 @@ async function upload(file) {
 const HF = "https://huggingface.co/Comfy-Org/";
 const MODELS = {
   trellis: { file: "trellis_2_int8_convrot.safetensors", alt: ["trellis_2_bf16.safetensors"], size: "5,3 ГБ",
-    url: HF + "TRELLIS.2/resolve/main/diffusion_models/trellis_2_int8_convrot.safetensors", dir: "DiffusionModels\\trellis2" },
+    url: HF + "TRELLIS.2/resolve/main/diffusion_models/trellis_2_int8_convrot.safetensors", dir: "DiffusionModels\\3D" },
   pixal: { file: "pixal3d_multiview_int8_convrot.safetensors", alt: ["pixal3d_multiview_bf16.safetensors"], size: "5,6 ГБ",
-    url: HF + "Pixal3D/resolve/main/diffusion_models/pixal3d_multiview_int8_convrot.safetensors", dir: "DiffusionModels\\trellis2" },
+    url: HF + "Pixal3D/resolve/main/diffusion_models/pixal3d_multiview_int8_convrot.safetensors", dir: "DiffusionModels\\3D" },
 };
-// Файл може лежати в корені diffusion_models, у trellis2 чи в іншій підпапці, тому шукаємо за назвою файла
+// Файл може лежати в корені diffusion_models, у 3D чи в іншій підпапці, тому шукаємо за назвою файла
 function findModel(list, current, wanted, pattern) {
   const base = name => name.split(/[\\/]/).pop().toLowerCase();
   const slash = current.includes("/") ? "/" : "\\";
@@ -157,7 +157,7 @@ function missingModel(kind, label) {
   return new Error([
     "нема моделі " + label + ".",
     "Завантаж " + m.file + " (" + m.size + ") за посиланням " + m.url,
-    "і поклади в папку ComfyUI\\models\\diffusion_models (можна в trellis2\\). Для Stability Matrix це Matrix\\Models\\" + m.dir + ".",
+    "і поклади в папку ComfyUI\\models\\diffusion_models (наприклад, у підпапку 3D\\). Для Stability Matrix це Matrix\\Models\\" + m.dir + ".",
     "Потім онови список моделей у ComfyUI (клавіша R) або перезапусти його.",
   ].join(" "));
 }
