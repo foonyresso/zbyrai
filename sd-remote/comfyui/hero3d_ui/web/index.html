@@ -120,6 +120,14 @@
       <a class="btn" id="download" hidden download>Скачати .glb</a>
       <span class="info" id="info"></span>
     </div>
+    <div class="group refine" id="refinePanel">
+      <h3>Доробити модель <small>(форма, без кольорів)</small></h3>
+      <p class="hint">Бере відкриту модель і картинку, з якої її зроблено, та перебудовує форму детальніше (Direct3D-V3). Кольорів у результату нема. Це новий файл, старий лишається. Займає кілька хвилин.</p>
+      <div data-s="rStrength"></div>
+      <div data-s="rDetail"></div>
+      <div class="chips"><button type="button" class="on" id="refine" disabled>Доробити модель</button></div>
+      <p class="hint" id="refineHint"></p>
+    </div>
     <div class="group face" id="facePanel" hidden>
       <div id="faceAlign">
         <p>Перетягуй обличчя мишкою, коліщатком міняй розмір. Сумісти очі з очима.</p>
@@ -154,6 +162,7 @@
   </div>
 </dialog>
 <script src="/3d/static/viewer.js"></script>
+<script src="/3d/static/refine.js"></script>
 <script src="/3d/static/app.js"></script>
 <script src="/3d/static/face.js"></script>
 </body>

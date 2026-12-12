@@ -1,5 +1,5 @@
 @echo off
-rem SD + 3D on ComfyUI, no Forge. Updates itself from GitHub, starts ComfyUI, opens the page. bat-version 2
+rem SD + 3D on ComfyUI, no Forge. Updates itself from GitHub, starts ComfyUI, opens the page. bat-version 3
 title SD + 3D (ComfyUI)
 set "ROOT=%~dp0"
 set "COMFY=%ROOT%Packages\ComfyUI"
@@ -36,6 +36,15 @@ if exist "%REPO%\sd-remote\comfyui\install.py" (
   if errorlevel 2 (
     choice /c YN /t 20 /d N /m "Download the missing 3D models now (about 6 GB)? Default N after 20 s"
     if not errorlevel 2 "%COMFY%\venv\Scripts\python.exe" "%REPO%\sd-remote\comfyui\install.py" "%COMFY%" --download
+  )
+)
+
+rem "Refine model" button (Direct3D-V3): nodes, own Python 3.13 environment with torch, INT8 models (about 12 GB). Create an empty no-refine.txt next to this file to stop asking.
+if exist "%REPO%\sd-remote\comfyui\install.py" if not exist "%ROOT%no-refine.txt" (
+  "%COMFY%\venv\Scripts\python.exe" "%REPO%\sd-remote\comfyui\install.py" "%COMFY%" --refine-check >nul
+  if errorlevel 2 (
+    choice /c YN /t 20 /d N /m "Install the Refine model feature (Direct3D-V3, about 12 GB)? Default N after 20 s"
+    if not errorlevel 2 "%COMFY%\venv\Scripts\python.exe" "%REPO%\sd-remote\comfyui\install.py" "%COMFY%" --refine
   )
 )
 

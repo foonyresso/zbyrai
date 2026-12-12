@@ -1,13 +1,14 @@
 """Тести збирання сторінки /sd для ComfyUI: python3 -m unittest sd-remote/test/test_comfy_sync.py
 Перевіряють, що патчі застосовуються до актуального index.html сайту (інакше після зміни сайту вони мовчки зламали б сторінку),
 що local.js знаходить потрібні елементи, а install не чіпає чужі файли й бере з Forge лише сайт і токен."""
-import importlib.util, json, os, re, shutil, sys, tempfile, unittest
+import hashlib, importlib.util, json, os, re, shutil, struct, sys, tempfile, unittest, zipfile
 
 SD = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 COMFY = os.path.join(SD, "comfyui")
 NODE = os.path.join(COMFY, "hero3d_ui")
 sys.path.insert(0, NODE)
 import sync_site  # noqa: E402
+import glbmesh  # noqa: E402
 spec = importlib.util.spec_from_file_location("comfy_install", os.path.join(COMFY, "install.py"))
 install = importlib.util.module_from_spec(spec); spec.loader.exec_module(install)
 
@@ -105,6 +106,89 @@ class Install(unittest.TestCase):
             self.assertFalse(os.path.exists(dest + ".part"))
         finally:
             server.shutdown(); shutil.rmtree(tmp, ignore_errors=True)
+
+
+def make_glb(parts):
+    """glb із кількох примітивів: [(вершини, індекси, тип індексів)]."""
+    import numpy as np
+    blob, views, accessors, prims = b"", [], [], []
+    def add(arr, comp, kind):
+        nonlocal blob
+        blob += b"\0" * (-len(blob) % 4)
+        views.append({"buffer": 0, "byteOffset": len(blob), "byteLength": arr.nbytes})
+        accessors.append({"bufferView": len(views) - 1, "componentType": comp, "count": len(arr) if kind == "VEC3" else arr.size, "type": kind})
+        blob += arr.tobytes()
+        return len(accessors) - 1
+    for verts, idx, dtype in parts:
+        v = np.asarray(verts, dtype="<f4"); i = np.asarray(idx, dtype=dtype).reshape(-1)
+        prims.append({"attributes": {"POSITION": add(v, 5126, "VEC3")}, "indices": add(i, {"<u2": 5123, "<u4": 5125}[dtype], "SCALAR")})
+    doc = json.dumps({"asset": {"version": "2.0"}, "meshes": [{"primitives": prims}], "accessors": accessors,
+                      "bufferViews": views, "buffers": [{"byteLength": len(blob)}]}).encode()
+    doc += b" " * (-len(doc) % 4); blob += b"\0" * (-len(blob) % 4)
+    body = struct.pack("<I4s", len(doc), b"JSON") + doc + struct.pack("<I4s", len(blob), b"BIN\0") + blob
+    return b"glTF" + struct.pack("<II", 2, 12 + len(body)) + body
+
+
+class Glb(unittest.TestCase):
+    def test_reads_primitives_and_offsets_indices(self):
+        data = make_glb([([[0, 0, 0], [1, 0, 0], [0, 1, 0]], [0, 1, 2], "<u2"),
+                         ([[0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]], [0, 1, 2, 2, 1, 3], "<u4")])
+        v, f = glbmesh.read_glb(data)
+        self.assertEqual(v.shape, (7, 3)); self.assertEqual(f.shape, (3, 3))
+        self.assertEqual(f.tolist(), [[0, 1, 2], [3, 4, 5], [5, 4, 6]])   # другий примітив зсунуто на 3 вершини
+        self.assertEqual(v.dtype.name, "float32"); self.assertEqual(f.dtype.name, "int32")
+
+    def test_rejects_bad_files(self):
+        with self.assertRaises(ValueError): glbmesh.read_glb(b"not a glb at all")
+        with self.assertRaises(ValueError): glbmesh.read_glb(make_glb([([[0, 0, 0], [1, 0, 0], [0, 1, 0]], [0, 1, 7], "<u4")]))
+
+
+class Refine(unittest.TestCase):
+    def test_pinned_download(self):
+        self.assertRegex(install.REFINE_COMMIT, r"^[0-9a-f]{40}$")
+        self.assertRegex(install.REFINE_SHA256, r"^[0-9a-f]{64}$")
+        self.assertIn(install.REFINE_COMMIT, install.REFINE_URL)
+        self.assertTrue(install.REFINE_URL.startswith("https://raw.githubusercontent.com/Mstafa-awad/"))
+        self.assertIn("cu130", install.REFINE_ZIP)   # cu128: cudavoxelize лише для sm_120, на RTX 3080 не працює
+
+    def test_problems_reported_until_everything_is_there(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            comfy = os.path.join(tmp, "ComfyUI"); node = install.refine_path(comfy)
+            self.assertEqual(len(install.refine_problems(comfy)), 1)   # нема вузлів
+            os.makedirs(node); open(os.path.join(node, "nodes.py"), "w").close()
+            self.assertEqual(len(install.refine_problems(comfy)), 2)   # нема середовища й моделей
+            os.makedirs(os.path.join(node, ".runtime", "Scripts")); open(os.path.join(node, ".runtime", "Scripts", "python.exe"), "w").close()
+            models = os.path.join(node, "models", "Direct3D-V3"); os.makedirs(os.path.join(models, "image_encoder"))
+            open(os.path.join(models, "model_index.json"), "w").close()
+            self.assertEqual(len(install.refine_problems(comfy)), 3)   # бракує трьох етапів
+            for n in install.REFINE_STAGES:
+                os.makedirs(os.path.join(models, "shape_transformers_%d" % n))
+                open(os.path.join(models, "shape_transformers_%d" % n, "model.safetensors"), "w").close()
+            self.assertEqual(install.refine_problems(comfy), [])
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_unpack_keeps_runtime_and_refuses_paths_outside(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            comfy = os.path.join(tmp, "ComfyUI"); os.makedirs(os.path.join(comfy, "custom_nodes"))
+            keep = os.path.join(install.refine_path(comfy), ".runtime", "mine.txt")
+            os.makedirs(os.path.dirname(keep)); open(keep, "w").write("моє")
+            good = os.path.join(tmp, "good.zip")
+            with zipfile.ZipFile(good, "w") as z:
+                z.writestr(install.REFINE_DIR + "/nodes.py", "x = 1"); z.writestr(install.REFINE_DIR + "/accel/a.py", "y = 2")
+            self.assertEqual(install.unpack_refine(good, comfy), 2)
+            self.assertEqual(read(keep), "моє")
+            self.assertEqual(read(os.path.join(install.refine_path(comfy), "accel", "a.py")), "y = 2")
+            for bad_name in ("../evil.py", install.REFINE_DIR + "/../../evil.py", "other/x.py"):
+                bad = os.path.join(tmp, "bad.zip")
+                with zipfile.ZipFile(bad, "w") as z: z.writestr(bad_name, "boom")
+                with self.assertRaises(ValueError): install.unpack_refine(bad, comfy)
+            self.assertFalse(os.path.exists(os.path.join(tmp, "evil.py")))
+            self.assertFalse(os.path.exists(os.path.join(comfy, "evil.py")))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

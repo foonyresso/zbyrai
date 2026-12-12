@@ -13,14 +13,16 @@ from server import PromptServer
 
 from . import sdserver  # noqa: F401  (реєструє сторінку генерації та її API)
 from . import remote  # noqa: F401  (задачі з сайту, якщо є токен)
+from . import refine  # noqa: F401  (перевірка й картинка для «Доробити модель»)
 from .forge import from_page
+from .meshload import Hero3DLoadMesh
 from .outer_shell import Hero3DOuterShell
 from .sdface import Hero3DFaceFix
 from .sdnodes import Hero3DRepaint
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
-STATIC = ("app.js", "face.js", "viewer.js", "style.css", "theme.css", "workflow_api.json")
+STATIC = ("app.js", "face.js", "refine.js", "viewer.js", "style.css", "theme.css", "workflow_api.json")
 
 routes = PromptServer.instance.routes
 
@@ -52,7 +54,7 @@ async def models(request):
             if entry.is_file() and entry.name.lower().endswith(".glb"):
                 st = entry.stat()
                 items.append({"name": entry.name, "size": st.st_size, "time": st.st_mtime,
-                              "thumb": os.path.isfile(entry.path[:-4] + ".png")})
+                              "thumb": os.path.isfile(entry.path[:-4] + ".png"), "src": refine.source_of(entry.name)})
     items.sort(key=lambda m: m["time"], reverse=True)
     return web.json_response(items)
 
@@ -162,5 +164,6 @@ async def open_folder(request):
 
 print(f"\n  >>> Картинки: http://127.0.0.1:{args.port}/sd\n  >>> Картинка в 3D: http://127.0.0.1:{args.port}/3d\n", flush=True)
 
-NODE_CLASS_MAPPINGS = {"Hero3DRepaint": Hero3DRepaint, "Hero3DOuterShell": Hero3DOuterShell, "Hero3DFaceFix": Hero3DFaceFix}
+NODE_CLASS_MAPPINGS = {"Hero3DRepaint": Hero3DRepaint, "Hero3DOuterShell": Hero3DOuterShell, "Hero3DFaceFix": Hero3DFaceFix,
+                      "Hero3DLoadMesh": Hero3DLoadMesh}
 __all__ = ["NODE_CLASS_MAPPINGS"]
