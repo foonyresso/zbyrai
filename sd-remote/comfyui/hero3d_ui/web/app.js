@@ -130,10 +130,30 @@ async function upload(file) {
   const up = await json("/upload/image", { method: "POST", body: form });
   return (up.subfolder ? up.subfolder + "/" : "") + up.name;
 }
+const PIXAL_URL = "https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/diffusion_models/pixal3d_multiview_int8_convrot.safetensors";
+// Файл може лежати в корені diffusion_models, у trellis2 чи в іншій підпапці, тому шукаємо за назвою файла
+function findPixalModel(list, current) {
+  const base = name => name.split(/[\\/]/).pop().toLowerCase();
+  const slash = current.includes("/") ? "/" : "\\";
+  const folder = current.includes(slash) ? current.slice(0, current.lastIndexOf(slash) + 1) : "";
+  const wanted = ["pixal3d_multiview_int8_convrot.safetensors", "pixal3d_multiview_bf16.safetensors"];
+  for (const file of wanted) {
+    const same = list.find(n => n === folder + file);
+    if (same) return same;
+    const any = list.find(n => base(n) === file);
+    if (any) return any;
+  }
+  return list.find(n => /pixal3d.*multi.*view/i.test(base(n)) || /multiview.*pixal/i.test(base(n))) || null;
+}
 async function useViews(wf) {
-  const model = wf[40].inputs.unet_name.replace("trellis_2_int8_convrot", "pixal3d_multiview_int8_convrot");
   const list = (await json("/object_info/UNETLoader")).UNETLoader.input.required.unet_name[0];
-  if (!list.includes(model)) throw new Error("не знайшов модель для кількох ракурсів (" + model + ").");
+  const model = findPixalModel(list, wf[40].inputs.unet_name);
+  if (!model) throw new Error([
+    "нема моделі для кількох ракурсів.",
+    "Завантаж pixal3d_multiview_int8_convrot.safetensors (5,6 ГБ) за посиланням " + PIXAL_URL,
+    "і поклади в папку ComfyUI\\models\\diffusion_models (можна в trellis2\\). Для Stability Matrix це Matrix\\Data\\Models\\DiffusionModels.",
+    "Потім онови список моделей у ComfyUI (клавіша R) або перезапусти його.",
+  ].join(" "));
   wf[40].inputs.unet_name = model;
   const inputs = { clip_vision_model: ["15", 0], fov: 20, front: ["302", 0] };
   let node = 960;
