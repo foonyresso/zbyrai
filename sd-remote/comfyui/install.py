@@ -31,7 +31,7 @@ HF = "https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/main/"
 # Вузли TRELLIS.2 вбудовані в ComfyUI з версії 0.34, окремі custom nodes не потрібні: потрібні лише файли моделей.
 # (файл, папка в Matrix\\Models, посилання, розмір). Без посилання: лише повідомляємо.
 MODELS = [
-    ("trellis_2_int8_convrot.safetensors", os.path.join("DiffusionModels", "trellis2"), HF + "diffusion_models/trellis_2_int8_convrot.safetensors", "5,3 ГБ"),
+    ("trellis_2_int8_convrot.safetensors", os.path.join("DiffusionModels", "3D"), HF + "diffusion_models/trellis_2_int8_convrot.safetensors", "5,3 ГБ"),
     ("trellis_2_shape_vae_bf16.safetensors", "VAE", HF + "vae/trellis_2_shape_vae_bf16.safetensors", "1,1 ГБ"),
     ("trellis_2_texture_vae_bf16.safetensors", "VAE", HF + "vae/trellis_2_texture_vae_bf16.safetensors", "0,9 ГБ"),
     ("dino_v3_L_naf_fp32.safetensors", "ClipVision", None, "1,2 ГБ"),
