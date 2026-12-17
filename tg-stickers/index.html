@@ -25,8 +25,8 @@
     <button id="btnOne" type="button" class="top-btn" title="Зібрати вибраний стікер у файл (відео WebM до 256 КБ чи PNG/WebP до 512 КБ) і завантажити">Завантажити вибраний</button>
     <button id="btnZip" type="button" class="top-btn" title="Зібрати всі стікери паку й завантажити одним ZIP з файлом pack.txt (емодзі для кожного)">Завантажити ZIP паку</button>
     <button id="btnCopyCfg" type="button" class="top-btn" title="Скопіювати налаштування паку (без самих файлів) як JSON у буфер обміну">Копіювати налаштування</button>
-    <button id="btnSaveCfg" type="button" class="top-btn" title="Експорт: завантажити налаштування паку файлом .json">Експорт налаштувань</button>
-    <button id="btnLoadCfg" type="button" class="top-btn" title="Імпорт: відкрити .json з налаштуваннями; вони застосуються до доданих файлів з тими самими іменами">Імпорт налаштувань…</button>
+    <button id="btnSaveCfg" type="button" class="top-btn" title="Експорт: завантажити налаштування паку файлом .json (такий самий файл лежить і в ZIP)">Експорт налаштувань</button>
+    <button id="btnLoadCfg" type="button" class="top-btn" title="Імпорт: відкрити файл налаштувань з ZIP паку (settings.tg-stickers.json). Далі додай ті самі вихідні файли, і всі налаштування відновляться">Імпорт налаштувань…</button>
     <input type="file" id="fileCfg" accept=".json,application/json" hidden>
   </div>
   <button id="btnHelp" class="info-btn" title="Що це, для чого, як користуватися" aria-label="Що це, для чого, як користуватися">i</button>
@@ -107,6 +107,7 @@
     <section data-panel="pack">
       <h2>Пак</h2>
       <label title="Назва паку: з неї складаються імена файлів і архіву">Назва паку <input type="text" id="packName" maxlength="40" value="Мій пак" title="Назва паку стікерів"></label>
+      <div id="pendBox" hidden></div>
       <h2>Вибраний стікер</h2>
       <label title="Емодзі, яке в Telegram пов'язується зі стікером (потрібне боту @Stickers); записується в pack.txt в архіві">Емодзі <input type="text" id="itEmoji" maxlength="8" value="😀" title="Емодзі для цього стікера"></label>
       <div class="chips">

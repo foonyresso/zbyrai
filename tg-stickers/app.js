@@ -39,8 +39,9 @@
       try {
         TG.busy(true, 'Відкриваю ' + files[i].name + '…');
         var it = await F.open(files[i], function (m) { TG.busy(true, m); });
-        S.items.push(it);
-        TG.select(S.items.length - 1);
+        var extra = TG.applyPending ? TG.applyPending(it) : [];
+        S.items.push(it); extra.forEach(function (x) { S.items.push(x); });
+        TG.select(S.items.length - 1 - extra.length);
         if (it.kind === 'video') (function (item) { F.filmstrip(item, 12, 56).then(function (c) { item.strip = c; if (TG.cur() === item) TG.hooks.forEach(function (h) { h('strip'); }); }); })(it);
       } catch (e) { TG.toast('Не вдалося відкрити «' + files[i].name + '»'); }
     }
@@ -80,11 +81,13 @@
     var j = S.sel + d; if (j < 0 || j >= S.items.length) return;
     var t = S.items[S.sel]; S.items[S.sel] = S.items[j]; S.items[j] = t; TG.select(j);
   };
+  TG.cloneItem = function (it, o) {
+    var c = Object.assign({}, it, { id: it.id + 1000 * (1 + S.items.length), o: o || JSON.parse(JSON.stringify(it.o)), result: null, dup: true });
+    return c;
+  };
   TG.dup = function () {
     var it = TG.cur(); if (!it) return;
-    var c = Object.assign({}, it, { id: it.id + 1000 * (1 + S.items.length), o: JSON.parse(JSON.stringify(it.o)), result: null, name: it.name, thumb: it.thumb });
-    c.cache = it.cache; c.q = it.q; c.dup = true;
-    S.items.splice(S.sel + 1, 0, c); TG.select(S.sel + 1);
+    S.items.splice(S.sel + 1, 0, TG.cloneItem(it)); TG.select(S.sel + 1);
   };
 
   // ---------- кеш кадрів і план ----------

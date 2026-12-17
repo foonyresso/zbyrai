@@ -44,3 +44,4 @@
 
 ## Telegram-стікери (`tg-stickers/`)
 - v1: файл налаштувань `{ zbyrai: 'tg-stickers', v: 1, pack, items: [{ name, o }] }`; `o` доповнюється `defaults()` при імпорті.
+- v2: додано `size` і `kind` у записи; ZIP паку містить `settings.tg-stickers.json`; v1 читається.

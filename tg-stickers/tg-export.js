@@ -78,12 +78,13 @@
         lines.push(nm + '  ' + (it.o.emoji || '😀') + '  ' + (res.blob.size / 1024).toFixed(0) + ' КБ' + (res.ok ? '' : '  УВАГА: понад ліміт Telegram')); if (!res.ok) bad++;
       }
       var txt = 'Пак: ' + packName() + '\nСтікерів: ' + entries.length + '\n\nФайл  емодзі  розмір\n' + lines.join('\n') + '\n\nЯк завантажити: у Telegram відкрий бота @Stickers, команда /newvideo (відео-стікери) чи /newpack (статичні), далі надсилай файли по порядку й до кожного вкажи емодзі зі списку.\n';
+      entries.push({ name: CFG_NAME, blob: new Blob([JSON.stringify(cfg(), null, 1)], { type: 'application/json' }) });
       entries.push({ name: 'pack.txt', blob: new Blob([txt], { type: 'text/plain;charset=utf-8' }) });
       job(true, 'Архів', 'Пакую ZIP…', null);
       var zip = await ZipCore.makeZip(entries);
       TG.renderItems(); renderSum();
       download(zip, C.safeName(packName()) + '.zip');
-      TG.toast(bad ? 'ZIP готовий, але ' + bad + ' файл(ів) більші за ліміт' : 'ZIP готовий: ' + (entries.length - 1) + ' стікерів');
+      TG.toast(bad ? 'ZIP готовий, але ' + bad + ' файл(ів) більші за ліміт' : 'ZIP готовий: ' + (entries.length - 2) + ' стікерів і файл налаштувань');
     } catch (e) { if (e.message !== 'cancel') TG.toast('Помилка: ' + e.message); }
     job(false);
   }
@@ -100,16 +101,49 @@
   }
 
   // ---------- налаштування паку ----------
-  function cfg() { return { zbyrai: 'tg-stickers', v: 1, pack: packName(), items: S.items.map(function (it) { return { name: it.name, o: it.o }; }) }; }
+  var CFG_NAME = 'settings.tg-stickers.json';
+  function cfg() { return { zbyrai: 'tg-stickers', v: 2, pack: packName(), items: S.items.map(function (it) { return { name: it.name, size: it.file ? it.file.size : null, kind: it.kind, o: it.o }; }) }; }
+  var pending = [];
+  function norm(o, it) { var r = Object.assign(C.defaults(), o); if (it.kind === 'video') Object.assign(r, C.fitClip(r, it.dur)); return r; }
+
+  // Зіставляє щойно доданий файл із записами налаштувань, що чекають: ім'я+розмір, потім ім'я, потім унікальний розмір. Повертає додаткові стікери (дублі з того ж файлу).
+  TG.applyPending = function (it) {
+    if (!pending.length) return [];
+    var size = it.file.size, c = pending.filter(function (e) { return e.name === it.name && (e.size == null || e.size === size); });
+    if (!c.length) c = pending.filter(function (e) { return e.name === it.name; });
+    if (!c.length) { var bs = pending.filter(function (e) { return e.size === size; }); if (bs.length === 1) c = bs; }
+    if (!c.length) return [];
+    pending = pending.filter(function (e) { return c.indexOf(e) < 0; });
+    it.o = norm(c[0].o, it);
+    var extra = c.slice(1).map(function (e) { return TG.cloneItem(it, norm(e.o, it)); });
+    renderPend(); return extra;
+  };
+
   function applyCfg(j) {
     if (!j || j.zbyrai !== 'tg-stickers') throw new Error('це не файл налаштувань Telegram-стікерів');
     if (j.pack) { $('packName').value = j.pack; try { localStorage.setItem('tg_pack', j.pack); } catch (e) { /* не критично */ } }
-    var n = 0;
-    (j.items || []).forEach(function (x) {
-      var it = S.items.filter(function (y) { return y.name === x.name; })[0]; if (!it) return;
-      it.o = Object.assign(C.defaults(), x.o); if (it.kind === 'video') Object.assign(it.o, C.fitClip(it.o, it.dur)); n++;
+    pending = (j.items || []).map(function (e) { return { name: e.name, size: e.size == null ? null : e.size, kind: e.kind, o: e.o }; });
+    var total = pending.length, existing = S.items.slice(), extras = [];
+    existing.forEach(function (it) { var ex = TG.applyPending(it); if (ex.length) extras.push([it, ex]); });
+    extras.forEach(function (p) { S.items.splice(S.items.indexOf(p[0]) + 1, 0); p[1].forEach(function (x, k) { S.items.splice(S.items.indexOf(p[0]) + 1 + k, 0, x); }); });
+    TG.select(Math.max(0, Math.min(S.sel, S.items.length - 1)));
+    renderPend();
+    return { total: total, left: pending.length };
+  }
+
+  function renderPend() {
+    var box = $('pendBox'); if (!box) return; box.innerHTML = '';
+    if (!pending.length) { box.hidden = true; return; }
+    box.hidden = false;
+    var h = document.createElement('div'); h.className = 'hint'; h.textContent = 'З файлу налаштувань чекають файлів (' + pending.length + '). Додай ці вихідні файли, і налаштування застосуються самі:'; box.appendChild(h);
+    pending.forEach(function (e) {
+      var d = document.createElement('div'); d.className = 'sumrow bad';
+      d.textContent = e.name + (e.size ? ' (' + Math.round(e.size / 1024) + ' КБ)' : '') + ' ';
+      var b = document.createElement('button'); b.textContent = 'Взяти для вибраного'; b.title = 'Вручну: застосувати ці налаштування до вибраного стікера (якщо файл перейменовано чи змінився)';
+      b.addEventListener('click', function () { var it = TG.cur(); if (!it) { TG.toast('Спершу вибери стікер'); return; } it.o = norm(e.o, it); pending.splice(pending.indexOf(e), 1); TG.select(S.sel); renderPend(); });
+      d.appendChild(b); box.appendChild(d);
     });
-    TG.select(Math.max(0, S.sel)); return n;
+    var c = document.createElement('button'); c.textContent = 'Відкинути список'; c.title = 'Забути записи, що чекають файлів'; c.addEventListener('click', function () { pending = []; renderPend(); }); box.appendChild(c);
   }
 
   document.addEventListener('DOMContentLoaded', function () {
@@ -121,9 +155,9 @@
     $('btnLoadCfg').addEventListener('click', function () { $('fileCfg').click(); });
     $('fileCfg').addEventListener('change', function (e) {
       var f = e.target.files[0]; e.target.value = ''; if (!f) return;
-      f.text().then(function (t) { var n = applyCfg(JSON.parse(t)); TG.toast('Налаштування застосовано до ' + n + ' стікер(ів)' + (n ? '' : '; додай файли з тими самими іменами й повтори')); }).catch(function (err) { TG.toast('Імпорт: ' + err.message); });
+      f.text().then(function (t) { var r = applyCfg(JSON.parse(t)); TG.toast(r.left ? 'Застосовано ' + (r.total - r.left) + ' з ' + r.total + '. Додай ще файли: ' + r.left + ' чекають (див. меню «Пак»)' : 'Налаштування застосовано до всіх ' + r.total + ' стікерів'); }).catch(function (err) { TG.toast('Імпорт: ' + err.message); });
     });
     $('stFmt').addEventListener('change', function () { TG.renderItems(); renderSum(); });
   });
-  TG.hooks.push(function (what) { if (what === 'select' || what === 'panel') renderSum(); });
+  TG.hooks.push(function (what) { if (what === 'select' || what === 'panel') { renderSum(); renderPend(); } });
 })();
