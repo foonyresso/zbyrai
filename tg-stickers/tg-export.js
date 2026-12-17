@@ -1,0 +1,129 @@
+// Telegram-стікери: експорт (один стікер, ZIP паку), підсумок, налаштування паку (JSON).
+(function () {
+  var C = TGCore, R = TGRender, F = TGFrames, E = TGEncode, TG = window.TG, S = TG.S, $ = TG.$;
+  var jobTok = null;
+  var key = function (it) { return JSON.stringify(it.o) + $('stFmt').value; };
+  var fresh = function (it) { return it.result && it.resultKey === key(it); };
+  TG.fresh = fresh;
+
+  function job(on, title, txt, frac) {
+    $('job').hidden = !on; if (!on) return;
+    if (title) $('jobTitle').textContent = title;
+    if (txt != null) $('jobTxt').textContent = txt;
+    if (frac != null) { $('jobBar').style.width = Math.round(frac * 100) + '%'; $('jobBar').parentNode.classList.remove('ind'); } else if (txt != null && frac === undefined) $('jobBar').parentNode.classList.add('ind');
+  }
+
+  // Знімає потрібну ділянку відео в полотно (довша сторона не більше 1024), щоб можна було змішувати два кадри.
+  async function grab(it, t) {
+    var r = TG.rectAt(it, t);
+    if (it.kind === 'image') return { img: it.el, r: r };
+    await F.seek(it.el, t);
+    var k = Math.min(1, 1024 / Math.max(r.w, r.h)), c = R.mk(Math.max(2, Math.round(r.w * k)), Math.max(2, Math.round(r.h * k)));
+    c.getContext('2d').drawImage(it.el, r.x, r.y, r.w, r.h, 0, 0, c.width, c.height);
+    return { img: c, r: { x: 0, y: 0, w: c.width, h: c.height } };
+  }
+
+  // Збирає готовий файл стікера: {blob, ext, ok, note}.
+  async function renderItem(it, label, tok) {
+    var o = it.o, s = TG.size(o), cv = R.mk(s.w, s.h);
+    if (it.kind === 'image') {
+      job(true, label, 'Малюю стікер…', null);
+      R.compose(cv, await grab(it, 0), null, 0, o, 0);
+      return E.encodeStatic(cv, $('stFmt').value);
+    }
+    var plan = C.framePlan(o), frames = [], alpha = false;
+    await F.exclusive(it, async function () {
+      for (var i = 0; i < plan.length; i++) {
+        if (tok.stop) throw new Error('cancel');
+        job(true, label, 'Кадр ' + (i + 1) + ' з ' + plan.length, (i + 1) / plan.length * 0.5);
+        var p = plan[i], A = await grab(it, p.t), B = p.w2 > 0 ? await grab(it, p.t2) : null;
+        R.compose(cv, A, B, p.w2, o, i / plan.length);
+        var im = cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, s.w, s.h);
+        if (!alpha && E.imgHasAlpha(im)) alpha = true;
+        frames.push(im);
+      }
+    });
+    if (!TGWebm.supported()) { job(true, label, 'Підготовка рушія…', null); await TGEngine.ensure(function (f, txt) { job(true, label, txt, f == null ? null : 0.5 * f); }); }
+    var res = await E.encodeVideoFit(frames, o.fps, alpha, function (txt, p) { if (txt) job(true, label, txt, null); if (p != null) job(true, null, null, 0.5 + p * 0.5); });
+    return res;
+  }
+
+  function download(blob, name) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  }
+  var packName = function () { return $('packName').value.trim() || 'Мій пак'; };
+
+  async function exportOne() {
+    var it = TG.cur(); if (!it) { TG.toast('Спершу додай відео чи картинку'); return; }
+    var tok = jobTok = { stop: false };
+    try {
+      var res = await renderItem(it, 'Стікер ' + (S.sel + 1), tok);
+      it.result = res; it.resultKey = key(it); TG.renderItems(); renderSum();
+      download(res.blob, C.fileName(packName(), S.sel, res.ext));
+      TG.toast(res.ok ? 'Готово: ' + (res.blob.size / 1024).toFixed(0) + ' КБ' : 'Файл більший за ліміт Telegram: ' + res.note);
+    } catch (e) { if (e.message !== 'cancel') TG.toast('Помилка: ' + e.message); }
+    job(false);
+  }
+
+  async function exportZip() {
+    if (!S.items.length) { TG.toast('У паку немає стікерів'); return; }
+    var tok = jobTok = { stop: false }, entries = [], lines = [], bad = 0;
+    try {
+      for (var i = 0; i < S.items.length; i++) {
+        var it = S.items[i], res = fresh(it) ? it.result : await renderItem(it, 'Стікер ' + (i + 1) + ' з ' + S.items.length, tok);
+        it.result = res; it.resultKey = key(it);
+        var nm = C.fileName(packName(), i, res.ext);
+        entries.push({ name: nm, blob: res.blob });
+        lines.push(nm + '  ' + (it.o.emoji || '😀') + '  ' + (res.blob.size / 1024).toFixed(0) + ' КБ' + (res.ok ? '' : '  УВАГА: понад ліміт Telegram')); if (!res.ok) bad++;
+      }
+      var txt = 'Пак: ' + packName() + '\nСтікерів: ' + entries.length + '\n\nФайл  емодзі  розмір\n' + lines.join('\n') + '\n\nЯк завантажити: у Telegram відкрий бота @Stickers, команда /newvideo (відео-стікери) чи /newpack (статичні), далі надсилай файли по порядку й до кожного вкажи емодзі зі списку.\n';
+      entries.push({ name: 'pack.txt', blob: new Blob([txt], { type: 'text/plain;charset=utf-8' }) });
+      job(true, 'Архів', 'Пакую ZIP…', null);
+      var zip = await ZipCore.makeZip(entries);
+      TG.renderItems(); renderSum();
+      download(zip, C.safeName(packName()) + '.zip');
+      TG.toast(bad ? 'ZIP готовий, але ' + bad + ' файл(ів) більші за ліміт' : 'ZIP готовий: ' + (entries.length - 1) + ' стікерів');
+    } catch (e) { if (e.message !== 'cancel') TG.toast('Помилка: ' + e.message); }
+    job(false);
+  }
+
+  function renderSum() {
+    var box = $('sumList'); box.innerHTML = '';
+    if (!S.items.length) { box.textContent = 'Стікерів ще немає.'; return; }
+    S.items.forEach(function (it, i) {
+      var d = document.createElement('div'), r = fresh(it) ? it.result : null;
+      d.className = 'sumrow' + (r ? (r.ok ? ' ok' : ' bad') : '');
+      d.textContent = (i + 1) + '. ' + it.name + ' — ' + (r ? (r.blob.size / 1024).toFixed(0) + ' КБ ' + (r.ok ? '✓' : '⚠') + (r.note ? ' (' + r.note + ')' : '') : (it.kind === 'video' ? 'відео, ще не зібрано' : 'картинка, ще не зібрано'));
+      box.appendChild(d);
+    });
+  }
+
+  // ---------- налаштування паку ----------
+  function cfg() { return { zbyrai: 'tg-stickers', v: 1, pack: packName(), items: S.items.map(function (it) { return { name: it.name, o: it.o }; }) }; }
+  function applyCfg(j) {
+    if (!j || j.zbyrai !== 'tg-stickers') throw new Error('це не файл налаштувань Telegram-стікерів');
+    if (j.pack) { $('packName').value = j.pack; try { localStorage.setItem('tg_pack', j.pack); } catch (e) { /* не критично */ } }
+    var n = 0;
+    (j.items || []).forEach(function (x) {
+      var it = S.items.filter(function (y) { return y.name === x.name; })[0]; if (!it) return;
+      it.o = Object.assign(C.defaults(), x.o); if (it.kind === 'video') Object.assign(it.o, C.fitClip(it.o, it.dur)); n++;
+    });
+    TG.select(Math.max(0, S.sel)); return n;
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    $('btnOne').addEventListener('click', exportOne); $('btnExport2').addEventListener('click', exportOne);
+    $('btnZip').addEventListener('click', exportZip); $('btnZip2').addEventListener('click', exportZip);
+    $('jobCancel').addEventListener('click', function () { if (jobTok) jobTok.stop = true; TGEngine.cancel(); job(false); });
+    $('btnCopyCfg').addEventListener('click', function () { navigator.clipboard.writeText(JSON.stringify(cfg(), null, 1)).then(function () { TG.toast('Налаштування скопійовано'); }, function () { TG.toast('Не вдалося скопіювати'); }); });
+    $('btnSaveCfg').addEventListener('click', function () { download(new Blob([JSON.stringify(cfg(), null, 1)], { type: 'application/json' }), C.safeName(packName()) + '.tg-stickers.json'); });
+    $('btnLoadCfg').addEventListener('click', function () { $('fileCfg').click(); });
+    $('fileCfg').addEventListener('change', function (e) {
+      var f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      f.text().then(function (t) { var n = applyCfg(JSON.parse(t)); TG.toast('Налаштування застосовано до ' + n + ' стікер(ів)' + (n ? '' : '; додай файли з тими самими іменами й повтори')); }).catch(function (err) { TG.toast('Імпорт: ' + err.message); });
+    });
+    $('stFmt').addEventListener('change', function () { TG.renderItems(); renderSum(); });
+  });
+  TG.hooks.push(function (what) { if (what === 'select' || what === 'panel') renderSum(); });
+})();

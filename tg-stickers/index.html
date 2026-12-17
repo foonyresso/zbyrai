@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telegram-стікери: конструктор паку</title>
+<meta name="description" content="Конструктор Telegram-стікерів у браузері: назва паку, відео й картинки, кроп 512 px, обрізка до 3 секунд, перегляд циклу, пінг-понг, кросфейд, трекер об'єкта, обводка, текст, видалення фону, експорт WebM до 256 КБ і ZIP. Усе локально.">
+<link rel="canonical" href="https://zbyrai.pages.dev/tg-stickers/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Zbyrai">
+<meta property="og:title" content="Telegram-стікери: конструктор паку з відео й картинок">
+<meta property="og:description" content="Відео-стікери WebM VP9 до 3 с і 256 КБ, статичні PNG/WebP, безшовні цикли, обводка, текст, трекер. Усе в браузері.">
+<meta property="og:url" content="https://zbyrai.pages.dev/tg-stickers/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%2309090c%27/%3E%3Cpath d=%27M7 8h18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H15l-6 5v-5H7a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z%27 fill=%27none%27 stroke=%27%2352b6f0%27 stroke-width=%272%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./theme.css">
+<link rel="stylesheet" href="./zb-ui.css">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body class="has-grain">
+
+<header class="top" id="top">
+  <a class="hub-back" href="../index.html" title="Повернутись на головну сторінку Zbyrai" hidden><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg><span>Zbyr<b>AI</b></span></a>
+  <div class="brand">Telegram-стікери <span>конструктор паку</span></div>
+  <div class="top-actions">
+    <button id="btnOne" type="button" class="top-btn" title="Зібрати вибраний стікер у файл (відео WebM до 256 КБ чи PNG/WebP до 512 КБ) і завантажити">Завантажити вибраний</button>
+    <button id="btnZip" type="button" class="top-btn" title="Зібрати всі стікери паку й завантажити одним ZIP з файлом pack.txt (емодзі для кожного)">Завантажити ZIP паку</button>
+    <button id="btnCopyCfg" type="button" class="top-btn" title="Скопіювати налаштування паку (без самих файлів) як JSON у буфер обміну">Копіювати налаштування</button>
+    <button id="btnSaveCfg" type="button" class="top-btn" title="Експорт: завантажити налаштування паку файлом .json">Експорт налаштувань</button>
+    <button id="btnLoadCfg" type="button" class="top-btn" title="Імпорт: відкрити .json з налаштуваннями; вони застосуються до доданих файлів з тими самими іменами">Імпорт налаштувань…</button>
+    <input type="file" id="fileCfg" accept=".json,application/json" hidden>
+  </div>
+  <button id="btnHelp" class="info-btn" title="Що це, для чого, як користуватися" aria-label="Що це, для чого, як користуватися">i</button>
+</header>
+
+<dialog id="help" class="help">
+  <form method="dialog"><button class="close" title="Закрити довідку" aria-label="Закрити">×</button></form>
+  <h2>Telegram-стікери</h2>
+  <h3>Що це</h3><p>Конструктор паку стікерів для Telegram. Даєш назву паку, закидаєш відео й картинки, кожне кадрується під потрібні пропорції (довша сторона 512 px), відео обрізається до 3 секунд з переглядом зациклення. Додаєш обводку, текст, видаляєш фон, а для гарного циклу є пінг-понг, кросфейд стику й трекер об'єкта. Усе рахується у твоєму браузері, файли нікуди не вантажаться.</p>
+  <h3>Для чого</h3><p>Зробити відео-стікери (WebM VP9, до 3 с, до 30 к/с, до 256 КБ, без звуку) і статичні (PNG чи WebP, до 512 КБ), готові для бота @Stickers. Розмір файлу підбирається автоматично.</p>
+  <h3>Як користуватися</h3>
+  <ol>
+    <li><b>Пак.</b> Введи назву, натисни «Додати файли» або перетягни відео й картинки на екран.</li>
+    <li><b>Кадр.</b> Обери пропорції, тягни кадр по вихідному відео, колесо наближає.</li>
+    <li><b>Час.</b> Тягни вікно на смужці під перегляд: рух змінює початок, краї змінюють довжину (до 3 с). Праворуч бачиш зациклений результат і оцінку стику.</li>
+    <li><b>Цикл.</b> Пінг-понг (вперед і назад), кросфейд кінця з початком, «Знайти ідеальну петлю» сама шукає місце, де кінець схожий на початок. Трекер змушує кадр їхати за об'єктом.</li>
+    <li><b>Вигляд і Текст.</b> Обводка, тінь, кути, видалення фону, кольорові фільтри, два шари тексту (емодзі теж).</li>
+    <li><b>Експорт.</b> Зверху: один стікер або ZIP усього паку. Для відео ми кодуємо кілька спроб, поки файл не влізе в 256 КБ.</li>
+  </ol>
+  <p>Першому експорту потрібен рушій ffmpeg (≈32 МБ, один раз з інтернету). Завантаження ZIP кладе в архів і pack.txt з емодзі для кожного стікера: у @Stickers додавай їх по черзі.</p>
+</dialog>
+
+<main class="stage" id="work">
+  <div class="viewwrap" id="viewwrap">
+    <div class="vstage" id="vstage" hidden>
+      <div class="vcanvas bg-checker" id="vcbox">
+        <canvas id="view" title="Результат: так стікер виглядатиме в Telegram (цикл)"></canvas>
+        <canvas id="cropView" title="Вихідне відео: тягни, щоб посунути кадр; колесо мишки наближає" hidden></canvas>
+      </div>
+      <div class="vbar">
+        <div class="seg" role="group" aria-label="Що показувати">
+          <button id="vwRes" class="on" title="Показати результат стікера, що крутиться по колу">Результат</button>
+          <button id="vwCrop" title="Показати вихідний кадр із рамкою кадрування">Вихідний кадр</button>
+        </div>
+        <div class="seg" role="group" aria-label="Тло перегляду">
+          <button data-bgv="checker" class="on" title="Шахове тло: добре видно прозорість">Шахи</button>
+          <button data-bgv="dark" title="Темне тло, як темна тема Telegram">Темне</button>
+          <button data-bgv="light" title="Світле тло, як світла тема Telegram">Світле</button>
+        </div>
+        <button id="btnPlay" title="Грати або зупинити перегляд циклу (Пробіл)">⏸</button>
+        <span class="zb-chip" id="seamLbl" title="Оцінка стику циклу: наскільки різко останній кадр переходить у перший">Стик: —</span>
+        <span class="zb-chip" id="sizeLbl" title="Розмір результату в пікселях і кількість кадрів">—</span>
+      </div>
+    </div>
+    <div class="empty" id="empty">
+      <div class="drop">Перетягни сюди відео й картинки для стікерів<br><small>MP4, MOV, WebM, GIF, PNG, JPG, WebP… файли лишаються на твоєму комп'ютері</small></div>
+      <button class="btn-main" id="btnAdd2" title="Вибрати відео й картинки з комп'ютера">＋ Додати файли</button>
+    </div>
+    <div class="busy" id="busy" hidden><div id="busyTxt">Готую…</div><div class="meter"><i id="busyBar"></i></div></div>
+  </div>
+
+  <section class="dock" id="dock">
+    <div class="trim" id="trim" hidden>
+      <canvas id="stripCv" title="Кадри вихідного відео по порядку"></canvas>
+      <div class="win" id="win" title="Тягни вікно, щоб посунути початок. Краї змінюють довжину (до 3 секунд)"><i class="hl" id="hl" title="Посунути початок, кінець лишається"></i><i class="hr" id="hr" title="Змінити довжину стікера"></i></div>
+      <div class="ph" id="ph"></div>
+      <div class="tmeta" id="tmeta"></div>
+    </div>
+    <div class="items" id="items">
+      <button class="addtile" id="btnAdd" title="Додати відео чи картинки до паку (можна кілька)">＋<span>Додати</span></button>
+    </div>
+  </section>
+
+  <nav class="rail" id="rail" aria-label="Меню">
+    <button data-panel="pack" title="Назва паку, список стікерів, емодзі"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7l8-4 8 4v10l-8 4-8-4z"/><path d="M4 7l8 4 8-4M12 11v10"/></svg><span>Пак</span></button>
+    <button data-panel="frame" title="Пропорції й кадрування"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/></svg><span>Кадр</span></button>
+    <button data-panel="time" title="Початок, довжина до 3 секунд, швидкість"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 13l4-3M10 3h4"/></svg><span>Час</span></button>
+    <button data-panel="loop" title="Інструменти зациклення: пінг-понг, кросфейд, пошук петлі"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg><span>Цикл</span></button>
+    <button data-panel="track" title="Трекер: рамка їде за об'єктом"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span>Трекер</span></button>
+    <button data-panel="look" title="Обводка, тінь, кути, видалення фону, фільтри"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.6 5.6L21 9.5l-4.5 4.3 1.1 6.2L12 17l-5.6 3 1.1-6.2L3 9.5l6.4-.9z"/></svg><span>Вигляд</span></button>
+    <button data-panel="text" title="Текст і емодзі на стікері"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg><span>Текст</span></button>
+    <button data-panel="export" title="Формат, ліміти й підсумок експорту"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg><span>Експорт</span></button>
+  </nav>
+  <input type="file" id="fileIn" accept="video/*,image/*,.mkv,.avi,.mov,.flv,.wmv,.m4v,.3gp,.ogv" multiple hidden>
+
+  <aside class="drawer" id="drawer" data-store="tg_panel" data-default="pack" hidden>
+    <button class="x" id="drawerX" title="Закрити меню">×</button>
+    <section data-panel="pack">
+      <h2>Пак</h2>
+      <label title="Назва паку: з неї складаються імена файлів і архіву">Назва паку <input type="text" id="packName" maxlength="40" value="Мій пак" title="Назва паку стікерів"></label>
+      <h2>Вибраний стікер</h2>
+      <label title="Емодзі, яке в Telegram пов'язується зі стікером (потрібне боту @Stickers); записується в pack.txt в архіві">Емодзі <input type="text" id="itEmoji" maxlength="8" value="😀" title="Емодзі для цього стікера"></label>
+      <div class="chips">
+        <button id="itLeft" title="Посунути вибраний стікер на одну позицію вліво">◀ Вліво</button>
+        <button id="itRight" title="Посунути вибраний стікер на одну позицію вправо">Вправо ▶</button>
+        <button id="itDup" title="Зробити копію вибраного стікера з тими ж налаштуваннями (щоб зробити другий шматок того ж відео)">Дублювати</button>
+        <button id="itDel" title="Прибрати вибраний стікер із паку">Видалити</button>
+      </div>
+      <button id="btnApplyAll" title="Застосувати до всіх стікерів пропорції, обводку, тінь, кути, фон, фільтри, текст і частоту кадрів вибраного">Копіювати вигляд на всі</button>
+      <p class="hint">У паку Telegram до 120 стікерів. Відео-стікери й статичні краще не змішувати в одному паку.</p>
+    </section>
+    <section data-panel="frame">
+      <h2>Пропорції</h2>
+      <div class="chips" id="ratioChips"></div>
+      <div class="two">
+        <label title="Ширина своїх пропорцій">Своя: ширина <input type="number" id="ra" min="1" max="100" step="1" value="1" title="Перше число пропорцій"></label>
+        <label title="Висота своїх пропорцій">висота <input type="number" id="rb" min="1" max="100" step="1" value="1" title="Друге число пропорцій"></label>
+      </div>
+      <h2>Кадрування</h2>
+      <label title="Наближення: 1 = найбільша рамка потрібних пропорцій">Наближення <span id="zoomV">×1</span>
+        <input type="range" id="zoom" min="1" max="6" step="0.05" value="1" title="Наближення кадру від ×1 до ×6"></label>
+      <label title="Положення рамки по горизонталі">Ліво / право <input type="range" id="cx" min="0" max="1" step="0.005" value="0.5" title="Посунути рамку по горизонталі"></label>
+      <label title="Положення рамки по вертикалі">Верх / низ <input type="range" id="cy" min="0" max="1" step="0.005" value="0.5" title="Посунути рамку по вертикалі"></label>
+      <label class="chk" title="Віддзеркалити стікер зліва направо"><input type="checkbox" id="mirror" title="Віддзеркалити по горизонталі"> Дзеркально</label>
+      <button id="btnCropReset" title="Повернути найбільшу рамку по центру">Скинути кадр</button>
+      <p class="hint">Для перетягування увімкни «Вихідний кадр» під переглядом (вмикається сам, коли відкрито цю панель).</p>
+    </section>
+    <section data-panel="time">
+      <h2>Час у відео</h2>
+      <p class="hint" id="clipInfo">Додай відео.</p>
+      <div class="two">
+        <label title="Секунда відео, з якої починається стікер">Початок, с <input type="number" id="tStart" min="0" step="0.05" value="0" title="Початок у відео, секунди"></label>
+        <label title="Довжина стікера: не більше 3 секунд">Довжина, с <input type="number" id="tDur" min="0.2" max="3" step="0.05" value="3" title="Довжина стікера, від 0,2 до 3 секунд"></label>
+      </div>
+      <label title="Швидкість відео: менше 1 уповільнює, більше 1 прискорює (довжина стікера та сама)">Швидкість <span id="speedV">×1</span>
+        <input type="range" id="speed" min="0.25" max="4" step="0.05" value="1" title="Швидкість від ×0,25 до ×4"></label>
+      <label title="Кадрів на секунду: 30 найплавніше, менше значення дає менший файл">Кадрів/с
+        <select id="fps" title="Частота кадрів результату (Telegram приймає до 30)"><option>30</option><option>25</option><option>20</option><option>15</option><option>12</option></select></label>
+      <p class="hint">Обрізати можна й мишкою на смужці під переглядом.</p>
+    </section>
+    <section data-panel="loop">
+      <h2>Режим руху</h2>
+      <div class="seg wide" id="modeSeg" role="group" aria-label="Режим руху"></div>
+      <p class="hint" id="modeNote"></p>
+      <h2>Кросфейд стику</h2>
+      <label title="Хвіст відео підмішується до початку, тому останній кадр плавно переходить у перший. Бере додаткову секунду відео після вікна">Тривалість <span id="xfV">вимкнено</span>
+        <input type="range" id="xfade" min="0" max="1.5" step="0.05" value="0" title="Скільки секунд змішувати кінець із початком (0 = вимкнено)"></label>
+      <h2>Пошук петлі</h2>
+      <button id="btnFindLoop" title="Переглянути відео й знайти початки, з яких кінець найкраще збігається з початком">🔍 Знайти ідеальну петлю</button>
+      <div class="chips" id="loopRes"></div>
+      <p class="hint">Підказка: знайди місце, де рух повторюється (хитання, мигання, вітер). Далі додай кросфейд, і стик зникне.</p>
+    </section>
+    <section data-panel="track">
+      <h2>Трекер об'єкта</h2>
+      <p class="hint">Рамка кадру їхатиме за об'єктом. Спочатку постав рамку так, як треба на першому кадрі, потім вкажи об'єкт.</p>
+      <button id="btnPickObj" title="Клікни по об'єкту у вихідному кадрі, і трекер простежить його через увесь стікер">🎯 Вказати об'єкт і стежити</button>
+      <label title="Згладжування руху рамки: більше = плавніше, але повільніше реагує">Згладжування <span id="smV">3</span>
+        <input type="range" id="trSmooth" min="0" max="12" step="1" value="3" title="Згладжування руху рамки"></label>
+      <button id="btnTrackClear" title="Прибрати трек, рамка знову нерухома">Прибрати трек</button>
+      <p class="hint" id="trackInfo">Трека немає.</p>
+    </section>
+    <section data-panel="look">
+      <h2>Обводка й форма</h2>
+      <label class="chk" title="Біла обводка навколо силуету, як у типових стікерів. Працює для прозорого фону"><input type="checkbox" id="olOn" title="Увімкнути обводку"> Обводка</label>
+      <div class="two">
+        <label title="Колір обводки">Колір <input type="color" id="olColor" value="#ffffff" title="Колір обводки"></label>
+        <label title="Товщина обводки в пікселях">Товщина <input type="number" id="olW" min="1" max="24" step="1" value="8" title="Товщина обводки, px"></label>
+      </div>
+      <label class="chk" title="М'яка тінь під стікером"><input type="checkbox" id="shadow" title="Увімкнути тінь"> Тінь</label>
+      <label title="Закруглення кутів кадру: 0 прямокутник, 100 овал">Закруглення кутів <span id="radV">0</span>
+        <input type="range" id="radius" min="0" max="100" step="1" value="0" title="Закруглення кутів від 0 до 100%"></label>
+      <label title="Заливка під картинкою; без неї фон прозорий">Фон кадру
+        <select id="fillMode" title="Прозорий чи кольоровий фон"><option value="">Прозорий</option><option value="c">Колір</option></select></label>
+      <input type="color" id="fillColor" value="#222222" title="Колір фону кадру" hidden>
+      <h2>Видалення фону</h2>
+      <label title="Як прибирати фон: за кольором усюди або лише від країв (центр не зачепить)">Режим
+        <select id="bgMode" title="Режим видалення фону"><option value="none">Не видаляти</option><option value="edge">Від країв (однотонний фон)</option><option value="key">Колір скрізь (хромакей)</option></select></label>
+      <div class="two">
+        <label title="Колір фону, який прибрати">Колір <input type="color" id="bgColor" value="#00ff00" title="Колір фону"></label>
+        <button id="btnPickBg" title="Клікни по кольору фону у вихідному кадрі">Піпетка</button>
+      </div>
+      <label title="Наскільки схожі кольори теж видаляти">Допуск <span id="tolV">30</span>
+        <input type="range" id="bgTol" min="0" max="100" step="1" value="30" title="Допуск за кольором"></label>
+      <label title="Розмиття краю вирізаного фону">М'який край <span id="softV">15</span>
+        <input type="range" id="bgSoft" min="0" max="60" step="1" value="15" title="М'якість краю"></label>
+      <h2>Колір</h2>
+      <label title="Яскравість">Яскравість <input type="range" id="fBright" min="40" max="200" step="1" value="100" title="Яскравість, %"></label>
+      <label title="Контраст">Контраст <input type="range" id="fContrast" min="40" max="200" step="1" value="100" title="Контраст, %"></label>
+      <label title="Насиченість кольорів">Насиченість <input type="range" id="fSat" min="0" max="250" step="1" value="100" title="Насиченість, %"></label>
+      <label title="Зсув відтінку">Відтінок <input type="range" id="fHue" min="-180" max="180" step="1" value="0" title="Зсув відтінку, градуси"></label>
+      <button id="btnFiltReset" title="Скинути яскравість, контраст, насиченість і відтінок">Скинути колір</button>
+    </section>
+    <section data-panel="text">
+      <h2>Шар 1</h2><div id="txt0"></div>
+      <h2>Шар 2</h2><div id="txt1"></div>
+      <p class="hint">Емодзі теж можна: просто встав у текст. Рух тексту зациклений.</p>
+    </section>
+    <section data-panel="export">
+      <h2>Ліміти Telegram</h2>
+      <p class="hint">Відео-стікер: WebM VP9, до 3 с, довша сторона 512 px, до 30 к/с, до 256 КБ, без звуку. Статичний: PNG чи WebP, 512 px, до 512 КБ.</p>
+      <label title="Формат статичних стікерів (з картинок)">Статичні як
+        <select id="stFmt" title="Формат статичних стікерів"><option value="auto">PNG, а якщо важкий, то WebP</option><option value="png">Завжди PNG</option><option value="webp">Завжди WebP</option></select></label>
+      <h2>Підсумок паку</h2>
+      <div id="sumList" class="sumlist"></div>
+      <button class="btn-main" id="btnExport2" title="Зібрати вибраний стікер і завантажити файл">Зібрати вибраний</button>
+      <button id="btnZip2" title="Зібрати всі стікери паку в один ZIP">Зібрати весь пак у ZIP</button>
+    </section>
+  </aside>
+
+  <div class="job" id="job" hidden>
+    <div class="card-job">
+      <h3 id="jobTitle">Експорт</h3>
+      <p id="jobTxt" class="hint"></p>
+      <div class="meter"><i id="jobBar"></i></div>
+      <div class="row"><button id="jobCancel" title="Зупинити експорт">Скасувати</button></div>
+    </div>
+  </div>
+</main>
+
+<div class="toast" id="toast">Готово</div>
+
+<script src="./zb-ui.js"></script>
+<script src="./zip-core.js"></script>
+<script src="./tg-core.js"></script>
+<script src="./tg-track.js"></script>
+<script src="./tg-render.js"></script>
+<script src="./tg-webm.js"></script>
+<script src="./tg-engine.js"></script>
+<script src="./tg-encode.js"></script>
+<script src="./tg-frames.js"></script>
+<script src="./app.js"></script>
+<script src="./tg-trim.js"></script>
+<script src="./tg-panels.js"></script>
+<script src="./tg-export.js"></script>
+</body>
+</html>

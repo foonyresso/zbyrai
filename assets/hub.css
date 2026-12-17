@@ -55,6 +55,7 @@ a.card:hover::before { opacity: 1; }
 .c-collage { --c: #7fc8a9; }
 .c-imgconv { --c: #e0a458; }
 .c-video { --c: #ff6f91; }
+.c-tgs { --c: #52b6f0; }
 .c-mapm { --c: #70c1b3; }
 .c-radio { --c: #e8a05a; }
 .c-audio { --c: #58c4b0; }

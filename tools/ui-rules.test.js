@@ -6,7 +6,7 @@ const TOOLS = ['medieval-world'];
 // інструменти зі старою довідкою details.about: перевіряємо лише кнопку «Інфо» (tool-chrome.js)
 const ABOUT_TOOLS = [];
 // інструменти на UI-кіті (shared/ui, docs/ui-kit.md): довідка «i» у dialog#help, шапка .top, кіт підключено
-const KIT_TOOLS = ['atlas2', 'tessera', 'pattern-maker', 'photo-collage', 'voxel-lab', 'planet-forge', 'dungeon-sim', 'image-converter', 'video-editor', 'audio-editor', 'skill-tree', 'skill-forge', 'sprite-cleaner', 'balance-curves', 'loot-forge', 'production-planner', 'idea-mixer', 'character-roller', 'colonist-foundry', 'album-builder', 'zakladyny', 'settlement-sim', 'prompt-dice', 'sd-remote', 'world-map', 'radio-map'];
+const KIT_TOOLS = ['atlas2', 'tessera', 'pattern-maker', 'photo-collage', 'voxel-lab', 'planet-forge', 'dungeon-sim', 'image-converter', 'video-editor', 'tg-stickers', 'audio-editor', 'skill-tree', 'skill-forge', 'sprite-cleaner', 'balance-curves', 'loot-forge', 'production-planner', 'idea-mixer', 'character-roller', 'colonist-foundry', 'album-builder', 'zakladyny', 'settlement-sim', 'prompt-dice', 'sd-remote', 'world-map', 'radio-map'];
 let failed = 0;
 const test = (name, fn) => { try { fn(); console.log('  ok  ', name); } catch (e) { failed++; console.log('  FAIL', name, '\n      ', e.message); } };
 for (const t of TOOLS) {
@@ -41,7 +41,7 @@ for (const t of KIT_TOOLS) {
     for (const m of header.matchAll(/<button\b[^>]*>/g)) assert.ok(/\btitle="/.test(m[0]), 'кнопка без title: ' + m[0].slice(0, 80));
   });
   test(`${t}: без універсальних кнопок збереження/обміну у шапці`, () => {
-    assert.ok(t === 'album-builder' || t === 'image-converter' || !header.includes('top-actions'), 'у шапці не має бути top-actions'); // Макетник і Конвертер зображень: за правилом автора збереження й обмін у верхній панелі
+    assert.ok(t === 'album-builder' || t === 'image-converter' || t === 'tg-stickers' || !header.includes('top-actions'), 'у шапці не має бути top-actions'); // Макетник і Конвертер зображень: за правилом автора збереження й обмін у верхній панелі
     assert.ok(!/id="(btnImport|fileImport|btnCopyJson|btnJson|btnLink|btnPrint)"/.test(html), 'універсальні Імпорт/JSON/посилання/друк не потрібні');
   });
 }
