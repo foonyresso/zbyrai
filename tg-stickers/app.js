@@ -62,12 +62,17 @@
       var n = document.createElement('b'); n.textContent = i + 1; b.appendChild(n);
       if (it.result) { var r = document.createElement('i'); r.className = it.result.ok ? 'ok' : 'bad'; r.textContent = (it.result.blob.size / 1024).toFixed(0) + ' КБ'; b.appendChild(r); }
       else if (it.kind === 'video') { var v = document.createElement('i'); v.textContent = '▶'; b.appendChild(v); }
+      [['⧉', 'Дублювати цей стікер з усіма налаштуваннями (щоб зробити з одного відео кілька з різними вікнами)', function () { TG.select(i); TG.dup(); }, 'dupb'], ['×', 'Видалити цей стікер із паку (буде запит на підтвердження)', function () { TG.select(i); TG.remove(true); }, 'delb']].forEach(function (a) {
+        var x = document.createElement('span'); x.className = 'tact ' + a[3]; x.textContent = a[0]; x.title = a[1]; x.setAttribute('role', 'button');
+        x.addEventListener('click', function (e) { e.stopPropagation(); a[2](); }); b.appendChild(x);
+      });
       b.addEventListener('click', function () { TG.select(i); });
       box.insertBefore(b, $('btnAdd'));
     });
   };
   TG.remove = function () {
     var it = TG.cur(); if (!it) return;
+    if (!confirm('Видалити стікер ' + (S.sel + 1) + ' («' + it.name + '») з паку?')) return;
     if (!S.items.some(function (x) { return x !== it && x.url === it.url; })) { try { URL.revokeObjectURL(it.url); } catch (e) { /* не критично */ } }
     S.items.splice(S.sel, 1); TG.select(Math.min(S.sel, S.items.length - 1));
   };
