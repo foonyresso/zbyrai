@@ -78,7 +78,7 @@
     if (o.shadow) { ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3; }
     if (ow > 0) {
       var S = mk(w, h), sc = S.getContext('2d');
-      for (var k = 0; k < 36; k++) { var a = k / 36 * 2 * Math.PI; sc.drawImage(T, ox + Math.cos(a) * ow, oy + Math.sin(a) * ow); }
+      for (var k = 0; k < 20; k++) { var a = k / 20 * 2 * Math.PI; sc.drawImage(T, ox + Math.cos(a) * ow, oy + Math.sin(a) * ow); }
       sc.globalCompositeOperation = 'source-in'; sc.fillStyle = o.outline.color; sc.fillRect(0, 0, w, h);
       ctx.drawImage(S, 0, 0);
       ctx.shadowColor = 'transparent';

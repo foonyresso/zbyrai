@@ -31,13 +31,20 @@
       R.compose(cv, await grab(it, 0), null, 0, o, 0);
       return E.encodeStatic(cv, $('stFmt').value);
     }
-    var plan = C.framePlan(o), frames = [], alpha = false;
+    var plan = C.framePlan(o), frames = [], alpha = false, times = [];
+    plan.forEach(function (p) { times.push(p.t); if (p.w2 > 0) times.push(p.t2); });
     await F.exclusive(it, async function () {
+      var map = await F.playGrab(it, times, function (t) {
+        var r = TG.rectAt(it, t), k = Math.min(1, 640 / Math.max(r.w, r.h));
+        return { sx: r.x, sy: r.y, sw: r.w, sh: r.h, dw: Math.max(2, Math.round(r.w * k)), dh: Math.max(2, Math.round(r.h * k)) };
+      }, tok, function (d, n) { job(true, label, 'Знімаю кадри: ' + d + ' з ' + n, d / n * 0.35); });
+      if (tok.stop) throw new Error('cancel');
+      var lay = function (t) { var c = map.get(F.msKey(t)); return { img: c, r: { x: 0, y: 0, w: c.width, h: c.height } }; };
       for (var i = 0; i < plan.length; i++) {
         if (tok.stop) throw new Error('cancel');
-        job(true, label, 'Кадр ' + (i + 1) + ' з ' + plan.length, (i + 1) / plan.length * 0.5);
-        var p = plan[i], A = await grab(it, p.t), B = p.w2 > 0 ? await grab(it, p.t2) : null;
-        R.compose(cv, A, B, p.w2, o, i / plan.length);
+        if (i % 6 === 0) { job(true, label, 'Малюю кадр ' + (i + 1) + ' з ' + plan.length, 0.35 + (i + 1) / plan.length * 0.15); await new Promise(function (r) { setTimeout(r, 0); }); }
+        var p = plan[i];
+        R.compose(cv, lay(p.t), p.w2 > 0 ? lay(p.t2) : null, p.w2, o, i / plan.length);
         var im = cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, s.w, s.h);
         if (!alpha && E.imgHasAlpha(im)) alpha = true;
         frames.push(im);
@@ -68,10 +75,10 @@
 
   async function exportZip() {
     if (!S.items.length) { TG.toast('У паку немає стікерів'); return; }
-    var tok = jobTok = { stop: false }, entries = [], lines = [], bad = 0;
+    var tok = jobTok = { stop: false }, entries = [], lines = [], bad = 0, t0 = Date.now();
     try {
       for (var i = 0; i < S.items.length; i++) {
-        var it = S.items[i], res = fresh(it) ? it.result : await renderItem(it, 'Стікер ' + (i + 1) + ' з ' + S.items.length, tok);
+        var el = (Date.now() - t0) / 1000, eta = i ? Math.round(el / i * (S.items.length - i)) : null, it = S.items[i], res = fresh(it) ? it.result : await renderItem(it, 'Стікер ' + (i + 1) + ' з ' + S.items.length + (eta != null ? ', лишилось ≈' + eta + ' с' : ''), tok);
         it.result = res; it.resultKey = key(it);
         var nm = C.fileName(packName(), i, res.ext);
         entries.push({ name: nm, blob: res.blob });

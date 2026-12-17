@@ -45,6 +45,41 @@
     return it;
   }
 
+  // Знімає кадри для часів times: швидко, відтворенням відео (requestVideoFrameCallback), а що не вдалось, то переходами (seek).
+  // spec(t) -> {sx, sy, sw, sh, dw, dh}: яку ділянку й у якому розмірі зберегти. Повертає Map(ключ мс -> canvas). Працює всередині exclusive.
+  var msKey = function (t) { return Math.round(t * 1000); };
+  async function playGrab(item, times, spec, tok, onProg) {
+    var v = item.el, map = new Map(), uniq = [], seen = {};
+    times.forEach(function (t) { var k = msKey(t); if (!seen[k]) { seen[k] = 1; uniq.push(k / 1000); } });
+    uniq.sort(function (a, b) { return a - b; });
+    function capture(t) { var sp = spec(t), c = R.mk(sp.dw, sp.dh); c.getContext('2d').drawImage(v, sp.sx, sp.sy, sp.sw, sp.sh, 0, 0, sp.dw, sp.dh); map.set(msKey(t), c); if (onProg) onProg(map.size, uniq.length); }
+    if (uniq.length > 6 && v.requestVideoFrameCallback && !(tok && tok.stop)) {
+      await seek(v, Math.max(0, uniq[0] - 0.02));
+      var idx = 0, rate = Math.min(4, Math.max(1, 8 / Math.max(0.5, uniq[uniq.length - 1] - uniq[0] + 0.5)) * 1.5);
+      v.playbackRate = rate;
+      await new Promise(function (resolve) {
+        var done = false, last = performance.now(), iv;
+        function finish() { if (done) return; done = true; clearInterval(iv); v.removeEventListener('ended', finish); v.pause(); resolve(); }
+        function cb(now, meta) {
+          last = performance.now();
+          while (idx < uniq.length && meta.mediaTime >= uniq[idx] - 0.004) { capture(uniq[idx]); idx++; }
+          if (idx >= uniq.length || (tok && tok.stop)) finish(); else v.requestVideoFrameCallback(cb);
+        }
+        iv = setInterval(function () { if (performance.now() - last > 1500) finish(); }, 300);
+        v.addEventListener('ended', finish);
+        v.requestVideoFrameCallback(cb);
+        v.play().catch(finish);
+      });
+      v.playbackRate = 1;
+    }
+    for (var i = 0; i < uniq.length; i++) { // що лишилось: точні переходи
+      if (map.has(msKey(uniq[i]))) continue;
+      if (tok && tok.stop) break;
+      await seek(v, uniq[i]); capture(uniq[i]);
+    }
+    return map;
+  }
+
   // Знімає кадр відео в мінімально потрібному розмірі (довша сторона ≤ maxSide).
   function snap(v, maxSide) {
     var k = Math.min(1, maxSide / Math.max(v.videoWidth, v.videoHeight)), c = R.mk(Math.max(2, Math.round(v.videoWidth * k)), Math.max(2, Math.round(v.videoHeight * k)));
@@ -57,15 +92,13 @@
   function fillCache(item, times, tok, onProg) {
     return exclusive(item, async function () {
       var need = [], seen = {};
-      times.forEach(function (t) { var k = key(t); if (!item.cache[k] && !seen[k]) { seen[k] = 1; need.push(k); } });
-      need.sort(function (a, b) { return a - b; });
-      for (var i = 0; i < need.length; i++) {
+      times.forEach(function (t) { var k = key(t); if (!item.cache[k] && !seen[k]) { seen[k] = 1; need.push(k / GRID); } });
+      if (need.length) {
+        var k0 = Math.min(1, 720 / Math.max(item.vw, item.vh)), dw = Math.max(2, Math.round(item.vw * k0)), dh = Math.max(2, Math.round(item.vh * k0));
+        var map = await playGrab(item, need, function () { return { sx: 0, sy: 0, sw: item.vw, sh: item.vh, dw: dw, dh: dh }; }, tok, onProg);
         if (tok.stop) return false;
-        await seek(item.el, need[i] / GRID);
-        item.cache[need[i]] = snap(item.el, 720);
-        if (onProg) onProg(i + 1, need.length);
+        map.forEach(function (c, ms) { item.cache[key(ms / 1000)] = c; });
       }
-      // прибираємо кадри, яких немає в плані, щоб не рости безкінечно
       var keep = {}; times.forEach(function (t) { keep[key(t)] = 1; });
       var ks = Object.keys(item.cache); if (ks.length > 320) ks.forEach(function (k) { if (!keep[k]) delete item.cache[k]; });
       return true;
@@ -111,5 +144,5 @@
     return { d: g, w: W, h: H };
   }
 
-  root.TGFrames = { open: open, seek: seek, exclusive: exclusive, fillCache: fillCache, nearest: nearest, filmstrip: filmstrip, grays: grays, key: key, GRID: GRID };
+  root.TGFrames = { playGrab: playGrab, msKey: msKey, open: open, seek: seek, exclusive: exclusive, fillCache: fillCache, nearest: nearest, filmstrip: filmstrip, grays: grays, key: key, GRID: GRID };
 })(window);
