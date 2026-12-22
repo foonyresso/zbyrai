@@ -12,8 +12,8 @@ class Cli(unittest.TestCase):
     def test_defaults_match_site(self):
         r = req()
         self.assertEqual(r["prompt"], "<lora:Epistail_0.1:0.6>, <lora:PFT_ASH_0.1:0.5>, 1girl, solo")   # LoRA спочатку, без зайвої коми
-        self.assertEqual(r["negative"], sdg.NEG_DEFAULT); self.assertEqual((r["width"], r["height"]), (768, 1344))
-        self.assertEqual(r["upscale"], 1.65); self.assertTrue(r["adFace"]); self.assertEqual(r["seed"], -1)
+        self.assertEqual(r["negative"], sdg.NEG_DEFAULT); self.assertEqual((r["width"], r["height"]), (896, 1536))
+        self.assertEqual(r["upscale"], 1.5); self.assertFalse(r["adFace"]); self.assertEqual(r["seed"], -1)
 
     def test_size_multiples_of_64(self):
         for ratio in sdg.RATIOS:
@@ -22,8 +22,8 @@ class Cli(unittest.TestCase):
         self.assertEqual(sdg.size_for("3:4", False, 1344), (1024, 1344)); self.assertEqual(sdg.size_for("9:16", True, 1344), (1344, 768))
 
     def test_flags(self):
-        r = req("--no-lora", "--no-adetailer", "--upscale", "1", "--ratio", "1:1", "--landscape", "--negative-add", "text")
-        self.assertEqual(r["prompt"], "1girl, solo"); self.assertFalse(r["adFace"]); self.assertEqual(r["upscale"], 1); self.assertEqual((r["width"], r["height"]), (1344, 1344))
+        r = req("--no-lora", "--adetailer", "--upscale", "1", "--ratio", "1:1", "--landscape", "--negative-add", "text")
+        self.assertEqual(r["prompt"], "1girl, solo"); self.assertTrue(r["adFace"]); self.assertEqual(r["upscale"], 1); self.assertEqual((r["width"], r["height"]), (1536, 1536))
         self.assertTrue(r["negative"].endswith(", text") and r["negative"].startswith("bad quality"))
         r = req("--lora", "A:0.5", "--lora", "B"); self.assertEqual(r["prompt"], "<lora:Epistail_0.1:0.6>, <lora:PFT_ASH_0.1:0.5>, <lora:A:0.5>, <lora:B:0.8>, 1girl, solo")   # --lora додає до типових
         r = req("--replace-lora", "--lora", "A:0.5", "--lora", "B"); self.assertEqual(r["prompt"], "<lora:A:0.5>, <lora:B:0.8>, 1girl, solo")
