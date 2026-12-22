@@ -10,7 +10,7 @@
 import base64, hashlib, io, json, os, re, shutil, socket, subprocess, sys, textwrap, threading, time, urllib.request, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-WORKER_VERSION = 6   # ПІДНІМАЙ на 1 при кожній зміні воркера: за цим числом воркери на ПК розуміють, що з'явилась новіша версія
+WORKER_VERSION = 7   # ПІДНІМАЙ на 1 при кожній зміні воркера: за цим числом воркери на ПК розуміють, що з'явилась новіша версія
 RESTART_CODE = 75    # код виходу «оновився, перезапусти мене» (його ловить супервізор нижче)
 LOCKED_CODE = 3      # код виходу «у цій папці вже працює інший воркер»: супервізор його не перезапускає й не відкочує оновлення
 UPDATE_SOURCES = [   # першим іде GitHub (завжди свіжий main), pages.dev — запасний; бере те, де WORKER_VERSION більший
@@ -27,10 +27,10 @@ cfg = {
     "tagger_idle_min": 5,
     # тегер: пошук файлів моделі на диску не довший за tagger_search_s с, очікування докачки моделі не довше за tagger_dl_wait с
     "tagger_search_s": 60, "tagger_dl_wait": 90,
-    # налаштування генерації за замовчуванням (модель anima_turbo); кожне можна змінити в worker.json
-    "steps": 8, "cfg": 1.4, "shift": 3, "sampler": "Euler a", "scheduler": "Beta",
+    # налаштування генерації за замовчуванням (BONYE_LUST_sem-real: 8 кроків, CFG 1, Euler/Simple); кожне можна змінити в worker.json
+    "steps": 8, "cfg": 1.0, "shift": 3, "sampler": "Euler", "scheduler": "Simple",
     # Hires. fix (апскейл): множник приходить із сайту
-    "hr_upscaler": "RealESRGAN_x4plus_anime_6B.pth", "hr_steps": 8, "hr_cfg": 1.4, "hr_shift": 8, "hr_denoise": 0.4,
+    "hr_upscaler": "RealESRGAN_x4plus_anime_6B.pth", "hr_steps": 8, "hr_cfg": 1.0, "hr_shift": 8, "hr_denoise": 0.35,
     # ADetailer
     "ad_face_model": "face_yolov8n.pt",
     # збереження на ПК: Forge сам кладе картинки у свої звичайні папки (Images/Text2Img/ДАТА) за своїми налаштуваннями

@@ -2,11 +2,11 @@
 """Згенерувати картинку через «Віддалений SD» і зберегти у файл. Для нейронок і скриптів (лише стандартна бібліотека).
 
 За замовчуванням робить те саме, що кнопка «Згенерувати» на сайті: ті самі три LoRA (на початку промпта), той самий негативний промпт,
-пропорція 9:16 з довгою стороною 1344 (кратно 64), апскейл 1.65×, ADetailer для обличчя. Усе змінюється прапорцями нижче.
+пропорція 9:16 з довгою стороною 1536 (кратно 64, тобто 896×1536), апскейл 1.5×, ADetailer вимкнено. Усе змінюється прапорцями нижче.
 
 Приклади:
   python3 sd_generate.py --prompt "masterpiece, 1girl, castle, dragon" --out covers/book1.webp --ratio 3:4
-  python3 sd_generate.py --prompt "scenery, forest" --out img/forest.webp --landscape --no-adetailer --upscale 1
+  python3 sd_generate.py --prompt "scenery, forest" --out img/forest.webp --landscape --upscale 1
   python3 sd_generate.py --prompt "..." --out x.webp --dry-run      # лише показати, що буде відправлено
 
 Вхід: змінна середовища SD_KEY=логін:пароль (акаунт, підтверджений в адмінці), або SD_LOGIN + SD_PASSWORD. Сайт: SD_SITE (типово https://zbyrai.pages.dev).
@@ -24,7 +24,7 @@ LORAS_DEFAULT = [("Epistail_0.1", 0.6), ("PFT_ASH_0.1", 0.5)]
 RATIOS = ["1:1", "2:3", "3:4", "4:5", "5:7", "9:16", "9:21"]
 
 
-def size_for(ratio, landscape=False, long_side=1344):
+def size_for(ratio, landscape=False, long_side=1536):
     """Розмір за пропорцією: довга сторона = long_side, коротка кратна 64 (як на сайті)."""
     a, b = (int(x) for x in ratio.split(":"))
     lo, hi = min(a, b), max(a, b)
@@ -67,7 +67,7 @@ def build_request(a):
     if a.negative_add:
         neg = neg.rstrip().rstrip(",") + ", " + a.negative_add.strip()
     return {"prompt": build_prompt(a.prompt, loras), "negative": neg, "width": w, "height": h, "steps": a.steps, "seed": a.seed,
-            "upscale": a.upscale, "adFace": not a.no_adetailer, "adPrompt": a.ad_prompt, "adNeg": a.ad_negative}
+            "upscale": a.upscale, "adFace": a.adetailer and not a.no_adetailer, "adPrompt": a.ad_prompt, "adNeg": a.ad_negative}
 
 
 def describe(body, loras_used):
@@ -92,7 +92,7 @@ def call(path, payload=None, raw=False):
         sys.exit("Помилка %s: %s" % (e.code, msg or "запит відхилено"))
 
 
-def save_image(data, out, quality=95):
+def save_image(data, out, quality=100):
     """Результат ЗАВЖДИ зберігається як WebP, незалежно від розширення в --out (воно підміняється на .webp).
     Сайт зазвичай віддає WebP. Якщо прийшов PNG, конвертуємо через Pillow; без Pillow збережемо PNG із розширенням .png і попередимо."""
     base = os.path.splitext(out)[0]
@@ -172,7 +172,7 @@ def fit_upload(data, limit=1400000):
         from PIL import Image
         im = Image.open(io.BytesIO(data)).convert("RGB")
         for _ in range(8):
-            for q in (95, 92, 90):
+            for q in (100, 95, 92, 90):
                 buf = io.BytesIO(); im.save(buf, "WEBP", quality=q)
                 if len(base64.b64encode(buf.getvalue())) <= limit:
                     return buf.getvalue()
@@ -306,18 +306,19 @@ def parser():
     a.add_argument("--negative-add", default="", help="додати до типового негативного промпта")
     a.add_argument("--ratio", default="9:16", choices=RATIOS, help="пропорції (типово 9:16)")
     a.add_argument("--landscape", action="store_true", help="горизонтально (типово вертикально)")
-    a.add_argument("--long", type=int, default=1344, help="довга сторона до апскейлу, кратна 64 (640–1536)")
+    a.add_argument("--long", type=int, default=1536, help="довга сторона до апскейлу, кратна 64 (640–1536)")
     a.add_argument("--width", type=int, default=0, help="точна ширина (разом із --height; перекриває --ratio)")
     a.add_argument("--height", type=int, default=0)
-    a.add_argument("--upscale", type=float, default=1.65, help="апскейл 1–2× (1 = вимкнено; типово 1.65)")
-    a.add_argument("--no-adetailer", action="store_true", help="вимкнути ADetailer для обличчя")
+    a.add_argument("--upscale", type=float, default=1.5, help="апскейл 1–2× (1 = вимкнено; типово 1.5)")
+    a.add_argument("--adetailer", action="store_true", help="увімкнути ADetailer для обличчя (типово вимкнено)")
+    a.add_argument("--no-adetailer", action="store_true", help="вимкнути ADetailer (типово й так вимкнено; лишено для сумісності)")
     a.add_argument("--ad-prompt", default="", help="позитивний промпт ADetailer"); a.add_argument("--ad-negative", default="", help="негативний промпт ADetailer")
     a.add_argument("--lora", action="append", type=parse_lora, help="додаткова LoRA назва:сила (можна кілька; типові LoRA лишаються)")
     a.add_argument("--replace-lora", action="store_true", help="--lora ЗАМІНЮЄ типові LoRA (за замовчуванням додаються до них)")
     a.add_argument("--no-lora", action="store_true", help="без LoRA")
     a.add_argument("--steps", type=int, default=0, help="2–12; 0 = як налаштовано на ПК")
     a.add_argument("--seed", type=int, default=-1); a.add_argument("--timeout", type=int, default=900)
-    a.add_argument("--quality", type=int, default=95, choices=range(90, 101), metavar="90-100", help="якість WebP при конвертації з PNG (типово 95; WebP із сервера зберігається як є, його якість задає воркер ≥90)")
+    a.add_argument("--quality", type=int, default=100, choices=range(90, 101), metavar="90-100", help="якість WebP при конвертації з PNG (типово 100; WebP із сервера зберігається як є, його якість задає воркер ≥90)")
     a.add_argument("--inpaint", default="", metavar="ID|ФАЙЛ", help="перемалювати ділянку готової картинки (id з рядка «Готово» або файл); потрібна область і --prompt")
     a.add_argument("--facefix", default="", metavar="ID|ФАЙЛ", help="лише перегенерувати обличчя (ADetailer) готової картинки")
     a.add_argument("--box", type=lambda t: parse_nums(t, 4), help="область x,y,ширина,висота (у пікселях вихідної картинки)")
