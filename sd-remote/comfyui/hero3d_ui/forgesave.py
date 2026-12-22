@@ -1,5 +1,5 @@
-"""Копія готової картинки там, де її клав Forge: Images\\Text2Img\\ДАТА\\00000-сід.png (з перемалювання й виправлення обличчя: Images\\Img2Img).
-Нумерація як у Forge: наступний номер після найбільшого в папці дати. Метадані кладуться в PNG як «parameters» (читає PNG Info Forge).
+"""Копія готової картинки там, де її клав Forge: Images\\Text2Img\\ДАТА\\00000-сід.webp (з перемалювання й виправлення обличчя: Images\\Img2Img).
+Нумерація як у Forge: наступний номер після найбільшого в папці дати. Файл WebP якості 100; параметри лежать в EXIF UserComment (так їх пише reComfyUI, читає й PNG Info Forge).
 Папка Images: "images_dir" у worker.json, інакше батько папки output ComfyUI з назвою Text2Img, інакше Matrix\\Images поруч із Packages."""
 import os
 import re
@@ -9,6 +9,7 @@ import time
 
 FOLDERS = {"txt2img": "Text2Img", "img2img": "Img2Img"}   # сітки (Text2ImgGrids) сайт не робить
 NUMBER = re.compile(r"^(\d+)-")
+EXT = ".webp"
 lock = threading.Lock()
 
 
@@ -28,6 +29,14 @@ def images_root(configured, output_dir, base_path):
     return None
 
 
+def exif_bytes(infotext):
+    """EXIF з параметрами генерації в UserComment (юнікод), як у reComfyUI."""
+    from PIL import Image
+    exif = Image.Exif()
+    exif.get_ifd(0x8769)[0x9286] = b"UNICODE\x00" + infotext.encode("utf-16-be")
+    return exif.tobytes()
+
+
 def next_number(folder):
     """Як get_next_sequence_number у Forge: найбільший номер у папці + 1."""
     best = -1
@@ -43,13 +52,12 @@ def save(src, root, kind, seed, infotext, now=None):
     folder = os.path.join(root, FOLDERS[mode(kind)], time.strftime("%Y-%m-%d", now or time.localtime()))
     with lock:
         os.makedirs(folder, exist_ok=True)
-        dest = os.path.join(folder, "%05d-%s.png" % (next_number(folder), seed))
+        dest = os.path.join(folder, "%05d-%s%s" % (next_number(folder), seed, EXT))
         try:
-            from PIL import Image, PngImagePlugin
-            meta = PngImagePlugin.PngInfo()
-            meta.add_text("parameters", infotext)
+            from PIL import Image
             with Image.open(src) as im:
-                im.save(dest, pnginfo=meta)
+                im.convert("RGB").save(dest, "WEBP", quality=100, method=6, exif=exif_bytes(infotext))
         except Exception:
+            dest = os.path.splitext(dest)[0] + os.path.splitext(src)[1]   # без Pillow копія лишається в оригінальному форматі
             shutil.copyfile(src, dest)
     return dest
