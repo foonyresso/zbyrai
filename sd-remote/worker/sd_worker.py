@@ -10,7 +10,7 @@
 import base64, hashlib, io, json, os, re, shutil, socket, subprocess, sys, textwrap, threading, time, urllib.request, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-WORKER_VERSION = 5   # ПІДНІМАЙ на 1 при кожній зміні воркера: за цим числом воркери на ПК розуміють, що з'явилась новіша версія
+WORKER_VERSION = 6   # ПІДНІМАЙ на 1 при кожній зміні воркера: за цим числом воркери на ПК розуміють, що з'явилась новіша версія
 RESTART_CODE = 75    # код виходу «оновився, перезапусти мене» (його ловить супервізор нижче)
 LOCKED_CODE = 3      # код виходу «у цій папці вже працює інший воркер»: супервізор його не перезапускає й не відкочує оновлення
 UPDATE_SOURCES = [   # першим іде GitHub (завжди свіжий main), pages.dev — запасний; бере те, де WORKER_VERSION більший
@@ -126,12 +126,12 @@ def forge_body(p, with_ad=True):
 
 
 def pack(png):
-    """WebP якості не нижче 90 (95, 92, 90). Якщо base64 усе одно не влізає в ліміт сайту (~1.4 МБ), зменшуємо розмір на 10% за крок, але не якість."""
+    """WebP якості 100 (далі 95, 92, 90 лише якщо не влізає в ліміт). Якщо base64 усе одно не влізає в ліміт сайту (~1.4 МБ), зменшуємо розмір на 10% за крок, але не якість."""
     try:
         from PIL import Image
         im = Image.open(io.BytesIO(png)).convert("RGB")
         for _ in range(8):
-            for q in (95, 92, 90):
+            for q in (100, 95, 92, 90):
                 buf = io.BytesIO(); im.save(buf, "WEBP", quality=q)
                 b64 = base64.b64encode(buf.getvalue()).decode()
                 if len(b64) < 1_400_000:

@@ -65,7 +65,8 @@ def current_model():
     saved = read_json(os.path.join(HERE, "sd_model.json"), {}).get("model")
     if saved in available:
         return saved
-    return next((m for m in available if "turbo" in m.lower() and sdengine.family(m) == "anima"), available[0] if available else "")
+    preferred = next((m for m in available if sdengine.DEFAULT_MODEL.lower() in m.lower()), None)
+    return preferred or next((m for m in available if "turbo" in m.lower() and sdengine.family(m) == "anima"), available[0] if available else "")
 
 
 def number(value, default, low, high):

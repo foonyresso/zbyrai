@@ -6,7 +6,10 @@ import re
 import folder_paths
 
 LORA_TAG = re.compile(r"<lora:([^:>]+):(-?[\d.]+)>")
-UPSCALER = "RealESRGAN_x4plus_anime_6B"
+UPSCALER = "2x-AnimeSharpV4_RCAN"   # як у reComfyUI; якщо файлу нема, беремо RealESRGAN
+UPSCALER_FALLBACK = "RealESRGAN_x4plus_anime_6B"
+HIRES_DENOISE = 0.35
+DEFAULT_MODEL = "BONYE_LUST_sem-real"   # типова модель сайту (частина назви файлу)
 SAVE_NODE = "90"
 BASE_NODE, HIRES_NODE, FACE_NODE = "10", "23", "50"
 # значення ADetailer із воркера сайту
@@ -15,7 +18,7 @@ FACE = {"confidence": 0.75, "dilate": 4, "denoise": 0.27, "width": 1024, "height
 
 def family(name):
     t = name.lower()
-    if "anima" in t:
+    if "anima" in t or "bonye" in t:
         return "anima"
     if "zturbo" in t or "zimage" in t or "z_image" in t:
         return "zit"
@@ -27,12 +30,22 @@ def models():
 
 
 def settings(model):
-    """Кроки, CFG, семплер і розклад під модель: turbo, Z-Image, звичайна Anima."""
+    """Кроки, CFG, семплер і розклад під модель: BONYE, turbo, Z-Image, звичайна Anima."""
+    if "bonye" in model.lower():
+        return {"steps": 8, "cfg": 1.0, "sampler": "euler", "scheduler": "simple"}
     if family(model) == "zit":
         return {"steps": 9, "cfg": 1.0, "sampler": "euler", "scheduler": "beta"}
     if "turbo" in model.lower():
         return {"steps": 8, "cfg": 1.4, "sampler": "euler_ancestral", "scheduler": "beta"}
     return {"steps": 30, "cfg": 4.0, "sampler": "er_sde", "scheduler": "beta"}
+
+
+def upscaler_name():
+    """Файл апскейлера для Hires: 2x-AnimeSharpV4_RCAN, інакше RealESRGAN."""
+    try:
+        return pick("upscale_models", UPSCALER)
+    except RuntimeError:
+        return pick("upscale_models", UPSCALER_FALLBACK)
 
 
 def pick(kind, *wanted):
@@ -126,12 +139,13 @@ def build(p, model, job_id, source=None, mask=None):
         image = ["11", 0]
         if p["upscale"] > 1:   # як Hires. fix: апскейл RealESRGAN і другий прохід
             width, height = (round(p[k] * p["upscale"] / 8) * 8 for k in ("width", "height"))
-            graph["20"] = {"class_type": "UpscaleModelLoader", "inputs": {"model_name": pick("upscale_models", UPSCALER)}}
+            hires_upscaler = upscaler_name()
+            graph["20"] = {"class_type": "UpscaleModelLoader", "inputs": {"model_name": hires_upscaler}}
             graph["21"] = {"class_type": "ImageUpscaleWithModel", "inputs": {"upscale_model": ["20", 0], "image": image}}
             graph["22"] = {"class_type": "ImageScale", "inputs": {
                 "image": ["21", 0], "upscale_method": "lanczos", "width": width, "height": height, "crop": "disabled"}}
             graph["24"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["22", 0], "vae": vae}}
-            graph[HIRES_NODE] = {"class_type": "KSampler", "inputs": dict(common, latent_image=["24", 0], denoise=0.4)}
+            graph[HIRES_NODE] = {"class_type": "KSampler", "inputs": dict(common, latent_image=["24", 0], denoise=HIRES_DENOISE)}
             graph["25"] = {"class_type": "VAEDecode", "inputs": {"samples": [HIRES_NODE, 0], "vae": vae}}
             image = ["25", 0]
         if p["adFace"]:
@@ -144,7 +158,8 @@ def build(p, model, job_id, source=None, mask=None):
     if "width" in p:
         info += f", Size: {p['width']}x{p['height']}"
     if p.get("upscale", 1) > 1:
-        info += f", Hires upscale: {p['upscale']}, Hires upscaler: {UPSCALER}, Denoising strength: 0.4"
+        info += (f", Hires upscale: {p['upscale']}, Hires steps: {used['steps']}, Hires upscaler: {os.path.splitext(hires_upscaler)[0]}, "
+                 f"Denoising strength: {HIRES_DENOISE}")
     if FACE_NODE in graph:
         info += f", ADetailer model: face_yolov8n, ADetailer confidence: {FACE['confidence']}, ADetailer denoising strength: {FACE['denoise']}"
     return graph, info
