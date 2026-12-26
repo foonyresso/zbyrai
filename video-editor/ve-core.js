@@ -201,6 +201,7 @@
       size = outSize(c.w, c.h, o.size);
       var ch2 = [];
       if (c.w !== o.srcW || c.h !== o.srcH) ch2.push('crop=' + c.w + ':' + c.h + ':' + c.x + ':' + c.y);
+      if (o.lite && Math.max(size.w, size.h) > 1280) { var k = 1280 / Math.max(size.w, size.h); size = { w: Math.max(2, Math.round(size.w * k / 2) * 2), h: Math.max(2, Math.round(size.h * k / 2) * 2) }; }
       if (size.w !== c.w || size.h !== c.h) ch2.push('scale=' + size.w + ':' + size.h + ':flags=lanczos');
       ch2.push('setsar=1');
       if (o.fmt === 'gif') ch2.push('fps=' + clamp(Math.round(o.fps || 12), 1, 30), 'split[ga][gb];[ga]palettegen=stats_mode=diff[gp];[gb][gp]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle');
@@ -212,7 +213,7 @@
     var q = clamp(o.quality == null ? 1 : o.quality, 0, 2), args = ['-i', o.input, '-filter_complex', parts.join(';')];
     if (vid) args.push('-map', '[vo]');
     if (aud) args.push('-map', '[ao]');
-    if (o.fmt === 'mp4') args.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(F.crf[q]), '-movflags', '+faststart');
+    if (o.fmt === 'mp4') args.push('-c:v', 'libx264', '-preset', o.lite ? 'ultrafast' : 'veryfast', '-crf', String(F.crf[q]), '-x264-params', 'rc-lookahead=' + (o.lite ? 0 : 10) + ':ref=1:bframes=' + (o.lite ? 0 : 2), '-movflags', '+faststart');
     else if (o.fmt === 'webm') args.push('-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', String(F.crf[q]), '-deadline', 'realtime', '-cpu-used', '6', '-row-mt', '1');
     else if (o.fmt === 'gif') args.push('-loop', '0');
     if (aud && o.fmt === 'mp4') args.push('-c:a', 'aac', '-b:a', '128k');
@@ -224,6 +225,8 @@
   }
 
   // ---------- допоміжне ----------
+  // Чи схожа помилка на нестачу пам'яті рушія (WASM).
+  function isMemoryError(msg) { return /memory access out of bounds|out of memory|Cannot enlarge memory|Aborted\(|RuntimeError|unreachable/i.test(String(msg || '')); }
   function fmtTime(sec, frac) {
     sec = Math.max(0, sec || 0);
     var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
@@ -257,7 +260,7 @@
     clamp: clamp, segDur: segDur, newSeg: newSeg, total: total, starts: starts, locate: locate, splitAt: splitAt, isolate: isolate, removeRange: removeRange, keepRange: keepRange,
     patchRange: patchRange, segRange: segRange, commonValue: commonValue, srcToOut: srcToOut,
     ratioValue: ratioValue, fullCrop: fullCrop, isFull: isFull, fitCrop: fitCrop, clampCrop: clampCrop, moveCrop: moveCrop, resizeCrop: resizeCrop, cropPx: cropPx, outSize: outSize,
-    atempoChain: atempoChain, buildExport: buildExport, fmtTime: fmtTime, fmtBytes: fmtBytes, baseName: baseName, outName: outName, parseProbe: parseProbe, parseProgressTime: parseProgressTime
+    atempoChain: atempoChain, buildExport: buildExport, isMemoryError: isMemoryError, fmtTime: fmtTime, fmtBytes: fmtBytes, baseName: baseName, outName: outName, parseProbe: parseProbe, parseProgressTime: parseProgressTime
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.VECore;
 })(typeof window !== 'undefined' ? window : (typeof self !== 'undefined' ? self : globalThis));

@@ -23,13 +23,28 @@
       try {
         await VEEngine.ensure(function (f, txt) { show({ title: 'Експорт: ' + name, txt: txt, frac: f }); });
         if (!S.info.probed) { show({ title: 'Експорт: ' + name, txt: 'Читаю доріжки файлу…' }); var p = await VEEngine.probe(S.file); S.info.hasAudio = p.hasAudio; S.info.probed = true; }
-        var plan = C.buildExport({ segs: S.segs, master: S.master, mute: S.mute, crop: S.crop, srcW: S.info.w, srcH: S.info.h, hasVideo: S.info.hasVideo, hasAudio: S.info.hasAudio,
-          fmt: ex.fmt, quality: ex.quality, size: ex.size, fps: ex.fps, kbps: ex.kbps, input: '/in/x' });
-        var t0 = Date.now();
-        var blob = await VEEngine.exportFile(S.file, plan, function (f) {
-          var el = (Date.now() - t0) / 1000, eta = f > 0.03 ? Math.round(el / f - el) : null;
-          show({ title: 'Експорт: ' + name, txt: 'Кодування: ' + Math.round(f * 100) + '%' + (eta != null ? ', залишилось ≈ ' + C.fmtTime(eta) : ''), frac: f });
-        });
+        var base = { segs: S.segs, master: S.master, mute: S.mute, crop: S.crop, srcW: S.info.w, srcH: S.info.h, hasVideo: S.info.hasVideo, hasAudio: S.info.hasAudio,
+          fmt: ex.fmt, quality: ex.quality, size: ex.size, fps: ex.fps, kbps: ex.kbps, input: '/in/x' };
+        var t0 = Date.now(), blob;
+        function go(lite) {
+          t0 = Date.now(); base.lite = lite;
+          return VEEngine.exportFile(S.file, C.buildExport(base), function (f) {
+            var el = (Date.now() - t0) / 1000, eta = f > 0.03 ? Math.round(el / f - el) : null;
+            show({ title: 'Експорт: ' + name, txt: (lite ? 'Полегшений режим. ' : '') + 'Кодування: ' + Math.round(f * 100) + '%' + (eta != null ? ', залишилось ≈ ' + C.fmtTime(eta) : ''), frac: f });
+          });
+        }
+        try { blob = await go(false); }
+        catch (e1) {
+          if (cancelled || !C.isMemoryError(e1.message)) throw e1;
+          // Рушію забракло пам'яті: перезапускаємо його й пробуємо легші налаштування (до 720p-1280 px, без B-кадрів).
+          VEEngine.cancel(); show({ title: 'Експорт: ' + name, txt: 'Бракує пам\'яті, пробую легший режим…' });
+          await VEEngine.ensure(); S.info.probed = true;
+          try { blob = await go(true); }
+          catch (e2) {
+            if (C.isMemoryError(e2.message)) throw new Error('Браузеру забракло пам\'яті на цьому файлі. Оберіть меншу якість (напр. 720p або 480p), скоротіть відрізок чи формат MP4 замість WebM/GIF. Дуже довгі 4K-відео краще спершу стиснути іншою програмою.');
+            throw e2;
+          }
+        }
         resultUrl = URL.createObjectURL(blob);
         var dl = $('jobDl'); dl.href = resultUrl; dl.download = name;
         show({ title: 'Готово', txt: name + ' · ' + C.fmtBytes(blob.size) + (S.file.size ? ' (оригінал ' + C.fmtBytes(S.file.size) + ')' : ''), done: true });

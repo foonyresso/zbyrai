@@ -12,3 +12,4 @@
 - Ключ localStorage: `ve_opt` (налаштування експорту), `ve_panel` (відкрите меню).
 
 Файли, джерела й ліцензії: [docs/video-editor.md](../docs/video-editor.md), [vendor/README.md](vendor/README.md). Тести: `node video-editor/test/ve.test.js`.
+- Нестача пам'яті рушія (RuntimeError: memory access out of bounds): експорт сам перезапускає рушій і пробує полегшений режим (до 1280 px, ultrafast, без B-кадрів); якщо не вийшло, показує зрозуміле повідомлення.
