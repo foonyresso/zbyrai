@@ -120,3 +120,9 @@ test('parseProgressTime і fmtTime', () => {
 test('імена файлів', () => { assert.strictEqual(C.outName('Моє відео.MOV', 'mp4'), 'Моє відео-edit.mp4'); assert.strictEqual(C.baseName('a/b:c.mp4'), 'a_b_c'); });
 console.log(failed ? `\n${failed} не пройдено` : '\nУсі тести пройдено');
 process.exit(failed ? 1 : 0);
+
+test('estimateExport: 4K коротко влазить, 4K довго ні, межа спадає з розміром', () => {
+  assert.strictEqual(C.estimateExport({ fmt: 'mp4', w: 3840, h: 2160, dur: 60, quality: 1 }).level, 'ok');
+  assert.strictEqual(C.estimateExport({ fmt: 'mp4', w: 3840, h: 2160, dur: 1800, quality: 1 }).level, 'bad');
+  assert.ok(C.estimateExport({ fmt: 'mp4', w: 1920, h: 1080, dur: 60 }).maxDur > C.estimateExport({ fmt: 'mp4', w: 3840, h: 2160, dur: 60 }).maxDur);
+});

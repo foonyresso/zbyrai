@@ -113,6 +113,17 @@
         if (f === 'gif' && dur > 20) sum += '. Довгий GIF вийде дуже важким: краще до 15 с.';
       }
       $('sumLbl').textContent = sum;
+      var lim = $('limLbl'); lim.textContent = ''; lim.className = 'hint';
+      if (S.file) {
+        var ew = 0, eh = 0;
+        if (vid && S.info.hasVideo) { var cc = C.cropPx(S.crop || C.fullCrop(S.info.w, S.info.h), S.info.w, S.info.h), sz2 = C.outSize(cc.w, cc.h, ctx.sizeFor()); ew = sz2.w; eh = sz2.h; }
+        var es = C.estimateExport({ fmt: f, w: ew, h: eh, dur: C.total(S.segs), quality: opt.quality, fps: opt.fps, kbps: opt.kbps });
+        var maxTxt = es.maxDur >= 3600 ? 'понад годину' : '≈ ' + C.fmtTime(es.maxDur);
+        lim.textContent = 'Межа пам\'яті браузера для такого формату й розміру: ' + maxTxt + '. Орієнтовно файл ≈ ' + C.fmtBytes(es.outMB * 1048576) + ', пам\'яті піде ≈ ' + Math.round(es.ratio * 100) + '% ліміту (оцінка).' +
+          (es.level === 'bad' ? ' Не вміститься: скоротіть відрізок, оберіть меншу якість чи розмір.' : es.level === 'warn' ? ' Близько до межі: може не вийти.' : '') +
+          (f === 'webm' && es.level !== 'ok' ? ' WebM важчий за MP4.' : '');
+        lim.classList.toggle('warn', es.level !== 'ok');
+      }
       $('btnExport2').textContent = 'Експортувати ' + F[f].label;
     };
     $('sizeW').addEventListener('change', function () { var v = Math.round(+this.value); if (!(v >= 16)) return; if (opt.fmt === 'gif') opt.gifW = v; else opt.size = { mode: 'w', value: v }; save(); ctx.refreshExport(); });

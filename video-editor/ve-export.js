@@ -36,7 +36,7 @@
         try { blob = await go(false); }
         catch (e1) {
           if (cancelled || !C.isMemoryError(e1.message)) throw e1;
-          // Рушію забракло пам'яті: перезапускаємо його й пробуємо легші налаштування (до 720p-1280 px, без B-кадрів).
+          // Рушію забракло пам'яті: перезапускаємо його й пробуємо легші налаштування (той самий розмір, без B-кадрів).
           VEEngine.cancel(); show({ title: 'Експорт: ' + name, txt: 'Бракує пам\'яті, пробую легший режим…' });
           await VEEngine.ensure(); S.info.probed = true;
           try { blob = await go(true); }

@@ -67,3 +67,4 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; padd
   .viewwrap { left: 8px; top: 120px; bottom: 216px; } .zb-panel .viewwrap { left: 8px; } .fileinfo { top: auto; bottom: 214px; right: 8px; }
   .rail { flex-direction: row; top: 56px; } .drawer { top: 130px; left: 10px; }
 }
+#limLbl.warn { color: #e8a33d; }

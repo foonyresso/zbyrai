@@ -201,7 +201,6 @@
       size = outSize(c.w, c.h, o.size);
       var ch2 = [];
       if (c.w !== o.srcW || c.h !== o.srcH) ch2.push('crop=' + c.w + ':' + c.h + ':' + c.x + ':' + c.y);
-      if (o.lite && Math.max(size.w, size.h) > 1280) { var k = 1280 / Math.max(size.w, size.h); size = { w: Math.max(2, Math.round(size.w * k / 2) * 2), h: Math.max(2, Math.round(size.h * k / 2) * 2) }; }
       if (size.w !== c.w || size.h !== c.h) ch2.push('scale=' + size.w + ':' + size.h + ':flags=lanczos');
       ch2.push('setsar=1');
       if (o.fmt === 'gif') ch2.push('fps=' + clamp(Math.round(o.fps || 12), 1, 30), 'split[ga][gb];[ga]palettegen=stats_mode=diff[gp];[gb][gp]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle');
@@ -225,6 +224,27 @@
   }
 
   // ---------- допоміжне ----------
+  // ---------- межі за пам'яттю рушія ----------
+  // Виміряно на ffmpeg-core 0.12.10 (однопотоковий): пік пам'яті кодера MP4 ≈ 50 + 72 МБ на мегапіксель кадру
+  // (1080p ≈ 200 МБ, 1440p ≈ 340, 4K ≈ 630; полегшений режим для 4K ≈ 210). Результат лежить у тій самій пам'яті
+  // і при зростанні тимчасово займає ≈ 2.2 свого розміру. Стеля wasm 2 ГБ, лишаємо запас до 1800 МБ.
+  var MEM_LIMIT = 1800;
+  var BPP = [0.05, 0.09, 0.17]; // біт на піксель кадру при 30 кадр/с для MP4 (якість: мала, рекомендована, максимум), оцінка для типового відео
+  function estimateExport(o) {
+    var mpx = o.w * o.h / 1e6, dur = Math.max(0, o.dur || 0), q = clamp(o.quality == null ? 1 : o.quality, 0, 2), out, base;
+    if (o.fmt === 'mp3') { out = (o.kbps || 192) * dur / 8 / 1024; base = 60; }
+    else if (o.fmt === 'gif') { var fps = clamp(o.fps || 12, 1, 30); out = mpx * 1e6 * 0.35 * fps * dur / 1048576 / 8 * 1.0; base = 60 + mpx * 3 * fps * dur; }
+    else {
+      var kb = (o.fmt === 'webm' ? 0.8 : 1) * BPP[q] * o.w * o.h * 30 / 8 / 1024 * (o.lite ? 2.5 : 1); // КБ/с
+      out = kb * dur / 1024; base = (50 + 72 * mpx) * (o.fmt === 'webm' ? 1.5 : 1) * (o.lite ? 0.35 : 1) + (o.fmt === 'webm' ? 100 : 0);
+    }
+    var mem = base + 2.2 * out, k = o.fmt === 'gif' ? 0 : 1;
+    var maxDur = o.fmt === 'gif' ? Math.max(0, (MEM_LIMIT - 60) / Math.max(0.01, mpx * 3 * clamp(o.fps || 12, 1, 30) + 0.35 * mpx * 1e6 * clamp(o.fps || 12, 1, 30) / 1048576 / 8 * 2.2)) : (MEM_LIMIT - base) / Math.max(0.0001, 2.2 * out / Math.max(dur, 1e-6));
+    if (o.fmt === 'mp3') maxDur = (MEM_LIMIT - base) / (2.2 * (o.kbps || 192) / 8 / 1024);
+    var ratio = mem / MEM_LIMIT;
+    return { memMB: Math.round(mem), outMB: Math.round(out * 10) / 10, ratio: ratio, level: ratio > 1 ? 'bad' : ratio > 0.7 ? 'warn' : 'ok', maxDur: Math.floor(maxDur) };
+  }
+
   // Чи схожа помилка на нестачу пам'яті рушія (WASM).
   function isMemoryError(msg) { return /memory access out of bounds|out of memory|Cannot enlarge memory|Aborted\(|RuntimeError|unreachable/i.test(String(msg || '')); }
   function fmtTime(sec, frac) {
@@ -260,7 +280,7 @@
     clamp: clamp, segDur: segDur, newSeg: newSeg, total: total, starts: starts, locate: locate, splitAt: splitAt, isolate: isolate, removeRange: removeRange, keepRange: keepRange,
     patchRange: patchRange, segRange: segRange, commonValue: commonValue, srcToOut: srcToOut,
     ratioValue: ratioValue, fullCrop: fullCrop, isFull: isFull, fitCrop: fitCrop, clampCrop: clampCrop, moveCrop: moveCrop, resizeCrop: resizeCrop, cropPx: cropPx, outSize: outSize,
-    atempoChain: atempoChain, buildExport: buildExport, isMemoryError: isMemoryError, fmtTime: fmtTime, fmtBytes: fmtBytes, baseName: baseName, outName: outName, parseProbe: parseProbe, parseProgressTime: parseProgressTime
+    atempoChain: atempoChain, buildExport: buildExport, isMemoryError: isMemoryError, estimateExport: estimateExport, MEM_LIMIT: MEM_LIMIT, fmtTime: fmtTime, fmtBytes: fmtBytes, baseName: baseName, outName: outName, parseProbe: parseProbe, parseProgressTime: parseProgressTime
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.VECore;
 })(typeof window !== 'undefined' ? window : (typeof self !== 'undefined' ? self : globalThis));
