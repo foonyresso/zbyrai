@@ -157,7 +157,7 @@
   // crf: [мала вага, рекомендовано, максимум]; ext, mime; video/audio: що потрібно в результаті.
   var FORMATS = {
     mp4: { label: 'MP4', ext: 'mp4', mime: 'video/mp4', video: true, audio: true, crf: [28, 23, 18], note: 'Найсумісніший відеоформат (H.264 + AAC): відкривається скрізь.' },
-    webm: { label: 'WebM', ext: 'webm', mime: 'video/webm', video: true, audio: true, crf: [40, 33, 27], note: 'Відкритий формат для сайтів (VP9 + Opus). Кодується повільніше за MP4.' },
+    webm: { label: 'WebM', ext: 'webm', mime: 'video/webm', video: true, audio: true, crf: [30, 20, 10], note: 'Відкритий формат для сайтів (VP8 + Opus). Файли більші за MP4. VP9 у браузерному рушії не працює, тому VP8.' },
     gif: { label: 'GIF', ext: 'gif', mime: 'image/gif', video: true, audio: false, crf: [], note: 'Анімація без звуку. Файли швидко важчають: краще до 15 с і ширина до 480 px.' },
     mp3: { label: 'MP3', ext: 'mp3', mime: 'audio/mpeg', video: false, audio: true, crf: [], note: 'Лише звук. Працює і для відео, і для аудіофайлів.' }
   };
@@ -225,7 +225,7 @@
       if (aud) args.push('-map', '[ao]');
     }
     if (o.fmt === 'mp4') args.push('-c:v', 'libx264', '-preset', o.lite ? 'ultrafast' : 'veryfast', '-crf', String(F.crf[q]), '-x264-params', 'rc-lookahead=' + (o.lite ? 0 : 10) + ':ref=1:bframes=' + (o.lite ? 0 : 2), '-movflags', o.lite ? 'frag_keyframe+empty_moov+default_base_moof' : '+faststart');
-    else if (o.fmt === 'webm') args.push('-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', String(F.crf[q]), '-deadline', 'realtime', '-cpu-used', '6', '-row-mt', '1');
+    else if (o.fmt === 'webm') args.push('-c:v', 'libvpx', '-b:v', '20M', '-crf', String(F.crf[q]), '-deadline', 'realtime', '-cpu-used', '8', '-threads', '1', '-auto-alt-ref', '0', '-lag-in-frames', '0');
     else if (o.fmt === 'gif') args.push('-loop', '0');
     if (aud && o.fmt === 'mp4') args.push('-c:a', 'aac', '-b:a', '128k');
     if (aud && o.fmt === 'webm') args.push('-c:a', 'libopus', '-b:a', '128k');
@@ -247,8 +247,8 @@
     if (o.fmt === 'mp3') { out = (o.kbps || 192) * dur / 8 / 1024; base = 60; }
     else if (o.fmt === 'gif') { var fps = clamp(o.fps || 12, 1, 30); out = mpx * 1e6 * 0.35 * fps * dur / 1048576 / 8 * 1.0; base = 60 + mpx * 3 * fps * dur; }
     else {
-      var kb = (o.fmt === 'webm' ? 0.8 : 1) * BPP[q] * o.w * o.h * 30 / 8 / 1024 * (o.lite ? 2.5 : 1); // КБ/с
-      out = kb * dur / 1024; base = (50 + 72 * mpx) * (o.fmt === 'webm' ? 1.5 : 1) * (o.lite ? 0.35 : 1) + (o.fmt === 'webm' ? 100 : 0);
+      var kb = (o.fmt === 'webm' ? 1.3 : 1) * BPP[q] * o.w * o.h * 30 / 8 / 1024 * (o.lite ? 2.5 : 1); // КБ/с
+      out = kb * dur / 1024; base = (50 + 72 * mpx) * (o.lite ? 0.35 : 1);
     }
     var mem = base + 2.2 * out, k = o.fmt === 'gif' ? 0 : 1;
     var maxDur = o.fmt === 'gif' ? Math.max(0, (MEM_LIMIT - 60) / Math.max(0.01, mpx * 3 * clamp(o.fps || 12, 1, 30) + 0.35 * mpx * 1e6 * clamp(o.fps || 12, 1, 30) / 1048576 / 8 * 2.2)) : (MEM_LIMIT - base) / Math.max(0.0001, 2.2 * out / Math.max(dur, 1e-6));
