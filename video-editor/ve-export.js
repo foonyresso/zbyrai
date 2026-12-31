@@ -1,6 +1,7 @@
 // Відео редактор: вікно експорту (прогрес, скасування, перегляд і завантаження результату) і запуск ffmpeg.
 (function (root) {
   function init(ctx) {
+    function msgOf(e) { return String(e && e.message || e || ''); }
     var C = ctx.C, $ = ctx.$, S = ctx.S, resultUrl = null, running = false, cancelled = false;
     function show(o) {
       $('job').hidden = false; $('jobTitle').textContent = o.title; $('jobTxt').textContent = o.txt || '';
@@ -35,13 +36,13 @@
         }
         try { blob = await go(false); }
         catch (e1) {
-          if (cancelled || !C.isMemoryError(e1.message)) throw e1;
+          if (cancelled || !C.isMemoryError(msgOf(e1))) throw e1;
           // Рушію забракло пам'яті: перезапускаємо його й пробуємо легші налаштування (той самий розмір, без B-кадрів).
           VEEngine.cancel(); show({ title: 'Експорт: ' + name, txt: 'Бракує пам\'яті, пробую легший режим…' });
           await VEEngine.ensure(); S.info.probed = true;
           try { blob = await go(true); }
           catch (e2) {
-            if (C.isMemoryError(e2.message)) throw new Error('Браузеру забракло пам\'яті на цьому файлі. Оберіть меншу якість (напр. 720p або 480p), скоротіть відрізок чи формат MP4 замість WebM/GIF. Дуже довгі 4K-відео краще спершу стиснути іншою програмою.');
+            if (C.isMemoryError(msgOf(e2))) throw new Error('Браузеру забракло пам\'яті на цьому файлі. Оберіть меншу якість (напр. 720p або 480p), скоротіть відрізок чи формат MP4 замість WebM/GIF. Дуже довгі 4K-відео краще спершу стиснути іншою програмою.');
             throw e2;
           }
         }
@@ -50,7 +51,7 @@
         show({ title: 'Готово', txt: name + ' · ' + C.fmtBytes(blob.size) + (S.file.size ? ' (оригінал ' + C.fmtBytes(S.file.size) + ')' : ''), done: true });
         preview(blob, ex.fmt);
       } catch (e) {
-        if (!cancelled) show({ title: 'Не вдалося', txt: e.message || String(e), err: true });
+        if (!cancelled) show({ title: 'Не вдалося', txt: C.isMemoryError(msgOf(e)) ? 'Браузеру забракло пам\'яті. Спробуйте нижчу якість чи менший розмір, або скоротіть відрізок.' : msgOf(e), err: true });
       } finally { running = false; ctx.refreshExport(); }
     }
     $('btnExport2').addEventListener('click', run);

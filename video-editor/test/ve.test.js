@@ -126,3 +126,9 @@ test('estimateExport: 4K коротко влазить, 4K довго ні, ме
   assert.strictEqual(C.estimateExport({ fmt: 'mp4', w: 3840, h: 2160, dur: 1800, quality: 1 }).level, 'bad');
   assert.ok(C.estimateExport({ fmt: 'mp4', w: 1920, h: 1080, dur: 60 }).maxDur > C.estimateExport({ fmt: 'mp4', w: 3840, h: 2160, dur: 60 }).maxDur);
 });
+
+test('buildExport lite: одна ділянка йде простим шляхом без filter_complex', () => {
+  const r = C.buildExport(opts({ lite: true }));
+  const a = r.args.join(' ');
+  assert.ok(!a.includes('filter_complex') && a.includes('-ss') && a.includes('-t '));
+});

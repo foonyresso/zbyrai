@@ -184,6 +184,7 @@
     if (vid && !o.hasVideo) throw new Error('У файлі немає відео: оберіть MP3');
     if (!vid && !o.hasAudio) throw new Error('У файлі немає звуку для MP3');
     if (!vid && o.mute) throw new Error('Звук вимкнено, а MP3 складається лише зі звуку');
+    var simple = !!o.lite && o.segs.length === 1 && Math.abs(o.segs[0].speed - 1) < 1e-6 && o.fmt !== 'gif';
     var parts = [], labels = '', N = o.segs.length;
     o.segs.forEach(function (g, i) {
       var tr = 'start=' + n3(g.s) + ':end=' + n3(g.e);
@@ -209,10 +210,21 @@
       parts.push('[vc]' + vf + '[vo]');
     }
     if (aud) parts.push('[ac]' + (Math.abs(o.master - 1) > 1e-6 ? 'volume=' + n3(clamp(o.master, 0, VOL_MAX)) : 'anull') + '[ao]');
-    var q = clamp(o.quality == null ? 1 : o.quality, 0, 2), args = ['-i', o.input, '-filter_complex', parts.join(';')];
-    if (vid) args.push('-map', '[vo]');
-    if (aud) args.push('-map', '[ao]');
-    if (o.fmt === 'mp4') args.push('-c:v', 'libx264', '-preset', o.lite ? 'ultrafast' : 'veryfast', '-crf', String(F.crf[q]), '-x264-params', 'rc-lookahead=' + (o.lite ? 0 : 10) + ':ref=1:bframes=' + (o.lite ? 0 : 2), '-movflags', '+faststart');
+    var q = clamp(o.quality == null ? 1 : o.quality, 0, 2), args;
+    if (simple) {
+      // Запасний шлях: одна ділянка без зміни швидкості. Без складного графа фільтрів: відео й звук не чекають одне на одного в черзі кадрів.
+      var g = o.segs[0], afs = [];
+      if (Math.abs(g.vol - 1) > 1e-6) afs.push('volume=' + n3(g.vol));
+      if (Math.abs(o.master - 1) > 1e-6) afs.push('volume=' + n3(clamp(o.master, 0, VOL_MAX)));
+      args = ['-ss', n3(g.s), '-t', n3(g.e - g.s), '-i', o.input];
+      if (vid) args.push('-map', '0:v:0', '-vf', vf);
+      if (aud) { args.push('-map', '0:a:0'); if (afs.length) args.push('-af', afs.join(',')); }
+    } else {
+      args = ['-i', o.input, '-filter_complex', parts.join(';')];
+      if (vid) args.push('-map', '[vo]');
+      if (aud) args.push('-map', '[ao]');
+    }
+    if (o.fmt === 'mp4') args.push('-c:v', 'libx264', '-preset', o.lite ? 'ultrafast' : 'veryfast', '-crf', String(F.crf[q]), '-x264-params', 'rc-lookahead=' + (o.lite ? 0 : 10) + ':ref=1:bframes=' + (o.lite ? 0 : 2), '-movflags', o.lite ? 'frag_keyframe+empty_moov+default_base_moof' : '+faststart');
     else if (o.fmt === 'webm') args.push('-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', String(F.crf[q]), '-deadline', 'realtime', '-cpu-used', '6', '-row-mt', '1');
     else if (o.fmt === 'gif') args.push('-loop', '0');
     if (aud && o.fmt === 'mp4') args.push('-c:a', 'aac', '-b:a', '128k');
